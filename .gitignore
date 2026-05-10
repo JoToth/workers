@@ -1,0 +1,45 @@
+# Build directories
+/build/
+/build-*/
+/cmake-build-*/
+/out/
+
+# CMake / generators
+/CMakeFiles/
+/CMakeCache.txt
+/cmake_install.cmake
+/compile_commands.json
+/.cmake/
+/.cache/
+/.ninja_*
+/build.ninja
+
+# Testing / coverage / docs outputs
+/Testing/
+/coverage/
+/docs/doxygen/
+*.gcda
+*.gcno
+*.gcov
+*.info
+*.lcov
+
+# Generated coverage HTML that may accidentally leak into source tree
+/include/**/*.gcov.html
+/include/**/*.func.html
+/include/**/*.func-sort-*.html
+/include/**/index.html
+/include/**/index-sort-*.html
+/src/**/*.gcov.html
+/src/**/*.func.html
+/src/**/*.func-sort-*.html
+/src/**/index.html
+/src/**/index-sort-*.html
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors
+.vscode/
+.idea/

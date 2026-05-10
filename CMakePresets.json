@@ -1,0 +1,105 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_CXX_STANDARD": "20",
+        "CMAKE_CXX_STANDARD_REQUIRED": "ON",
+        "CMAKE_CXX_EXTENSIONS": "OFF"
+      }
+    },
+    {
+      "name": "dev",
+      "displayName": "Development (Debug)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "WORKERS_BUILD_TESTS": "OFF",
+        "WORKERS_BUILD_EXAMPLES": "ON",
+        "WORKERS_BUILD_BENCHMARKS": "OFF",
+        "WORKERS_ENABLE_COVERAGE": "OFF"
+      }
+    },
+    {
+      "name": "release",
+      "displayName": "Release",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "WORKERS_BUILD_TESTS": "OFF",
+        "WORKERS_BUILD_EXAMPLES": "OFF",
+        "WORKERS_BUILD_BENCHMARKS": "OFF",
+        "WORKERS_ENABLE_COVERAGE": "OFF"
+      }
+    },
+    {
+      "name": "tests",
+      "displayName": "Tests (Debug)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "WORKERS_BUILD_TESTS": "ON",
+        "WORKERS_BUILD_EXAMPLES": "OFF",
+        "WORKERS_BUILD_BENCHMARKS": "OFF",
+        "WORKERS_ENABLE_COVERAGE": "OFF"
+      }
+    },
+    {
+      "name": "coverage",
+      "displayName": "Coverage (Debug)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "WORKERS_BUILD_TESTS": "ON",
+        "WORKERS_BUILD_EXAMPLES": "OFF",
+        "WORKERS_BUILD_BENCHMARKS": "OFF",
+        "WORKERS_ENABLE_COVERAGE": "ON"
+      }
+    },
+    {
+      "name": "bench",
+      "displayName": "Benchmarks (Release)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "WORKERS_BUILD_TESTS": "OFF",
+        "WORKERS_BUILD_EXAMPLES": "OFF",
+        "WORKERS_BUILD_BENCHMARKS": "ON",
+        "WORKERS_ENABLE_COVERAGE": "OFF"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "dev", "configurePreset": "dev", "jobs": 0 },
+    { "name": "release", "configurePreset": "release", "jobs": 0 },
+    { "name": "tests", "configurePreset": "tests", "jobs": 0 },
+    { "name": "coverage", "configurePreset": "coverage", "jobs": 0 },
+    { "name": "bench", "configurePreset": "bench", "jobs": 0 }
+  ],
+  "testPresets": [
+    {
+      "name": "tests",
+      "configurePreset": "tests",
+      "output": {
+        "outputOnFailure": true,
+        "verbosity": "verbose"
+      }
+    },
+    {
+      "name": "coverage",
+      "configurePreset": "coverage",
+      "output": {
+        "outputOnFailure": true,
+        "verbosity": "verbose"
+      }
+    }
+  ]
+}

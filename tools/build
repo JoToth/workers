@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'USAGE'
+Usage: tools/build <preset> [--target <tgt>] [--] [extra build args...]
+       tools/build prune
+
+Presets:
+  dev       Debug build
+  release   Optimized release build
+  tests     Debug + tests
+  coverage  Debug + tests + coverage target
+  bench     Release + benchmark examples
+
+Examples:
+  tools/build dev
+  tools/build release
+  tools/build tests --target workers_tests
+  tools/build coverage --target coverage
+  tools/build bench
+  tools/build prune
+
+Notes:
+  - Requires CMake presets support.
+  - Build dir is determined by the preset:
+      build/dev
+      build/release
+      build/tests
+      build/coverage
+      build/bench
+USAGE
+}
+
+if [[ ${1:-} == "" || ${1:-} == "-h" || ${1:-} == "--help" ]]; then
+  usage
+  exit 0
+fi
+
+if [[ ${1:-} == "prune" ]]; then
+  cmake -P tools/prune.cmake
+  exit 0
+fi
+
+PRESET="$1"
+shift
+
+TARGET=""
+EXTRA_ARGS=()
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --target)
+      TARGET="${2:-}"
+      shift 2
+      ;;
+    --)
+      shift
+      EXTRA_ARGS+=("$@")
+      break
+      ;;
+    *)
+      EXTRA_ARGS+=("$1")
+      shift
+      ;;
+  esac
+done
+
+cmake --preset "${PRESET}"
+
+if [[ -n "${TARGET}" ]]; then
+  cmake --build --preset "${PRESET}" --target "${TARGET}" "${EXTRA_ARGS[@]}"
+else
+  cmake --build --preset "${PRESET}" "${EXTRA_ARGS[@]}"
+fi
+
+if [[ "${PRESET}" == "tests" ]]; then
+  ctest --preset tests
+elif [[ "${PRESET}" == "coverage" ]]; then
+  if [[ "${TARGET}" != "coverage" ]]; then
+    echo "Hint: run: cmake --build --preset coverage --target coverage"
+  fi
+fi
