@@ -1,21 +1,16 @@
 # Queue internals
 
-Workers currently ships a blocking, dynamically sized queue used in tests and as the default worker queue.
+[`mpmc_queue.hpp`](../../include/Workers/queue/mpmc_queue.hpp) stores a `std::deque<T>`
+behind a mutex, a condition variable and an atomic closed flag. Push and close
+serialize against each other. Push rejects a closed queue before inserting;
+success wakes one consumer. Close wakes all consumers. `pop()` waits in a
+one-millisecond timed loop to observe a `std::stop_token`, checks stop first,
+then consumes the front element or reports closure. This polling is not a
+hard real-time guarantee.
 
-## Why blocking + dynamic?
+`push_ordered()` uses `upper_bound` for stable insertion into an already
+ordered sequence. `try_pop_if()` tests only the front under the mutex. Neither
+callback may reenter the queue or block. No lock-free algorithm or fixed memory
+capacity is implied. ThreadPool applies its separate outstanding-task limit.
 
-- Simple semantics and correctness
-- Useful for control-plane and bursty workloads
-- Easy shutdown using condition variables + stop tokens
-
-## Low latency strategy
-
-For ultra-low latency, a bounded lock-free MPMC ring buffer is a common next step.
-
-Workers intentionally keeps the design open:
-- Add a lock-free queue as an alternative strategy
-- Optionally add an overflow queue for bursts
-
-See:
-- [Queue model](../concepts/queue_model.md)
-- [BlockingQueue API](../api/queue_blocking.md)
+See the [public queue contract](../api/queue_blocking.md).

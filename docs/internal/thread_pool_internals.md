@@ -1,40 +1,18 @@
-# ThreadPool internals
+# Thread pool internals
 
-This page describes implementation details of `Workers::Worker::ThreadPool`.
+[`thread_pool.cpp`](../../src/worker/thread_pool.cpp) implements fixed lanes with
+per-lane queues. The admission path reserves capacity before publication and
+releases it when the wrapper retires, not when a higher-level request becomes
+ready. Explicit lane/routing-key targets are validated against the pool owner;
+strict work cannot be stolen. Priority orders waiting work within a lane;
+there is no global preemption. The optional steal path tests eligible work.
 
-## Worker layout
+Construction starts the lanes and verifies mandatory affinity when requested.
+`close()` ends admission and closes the queues; `request_stop()` additionally
+requests stop. External `drain()` joins lanes and refuses a call from a lane
+of the same pool. Executing code installs thread-local worker context and
+contains task and observer exceptions. Do not equate that context ID with a
+kernel thread ID or a globally unique pool lane.
 
-Workers creates:
-
-`logical_cpu_count() * THREADS_PER_CPU_CORE`
-
-worker threads. If pinning is enabled, workers are pinned round-robin to logical CPUs.
-
-## Queues
-
-Each worker owns a local queue (currently a blocking MPMC queue). Local queues are preferred for cache locality.
-
-A light work-steal pass may occur when a worker becomes idle.
-
-## Stop / shutdown
-
-Threads use `std::jthread` so destruction requests stop automatically.
-
-Important: shutdown must:
-1. request stop
-2. notify blocked waits
-3. allow thread join
-
-If the notify comes before stop is visible, a thread can miss wake-ups and hang.
-
-## Testing hooks
-
-For deterministic tests, ThreadPool exposes a thread-local worker id accessor:
-
-`Workers::Worker::current_worker_id()` (runtime context observer, not a `ThreadPool` member)
-
-This is **public for tests and diagnostics**, but not meant as a scheduling API.
-
-See:
-- [Thread model](../concepts/thread_model.md)
-- [ThreadPool API](../api/worker_thread_pool.md)
+The direct Workers facade uses a distinct context lifetime and limits; see
+[ThreadPool API](../api/worker_thread_pool.md) and [direct API](../api/workers.md).

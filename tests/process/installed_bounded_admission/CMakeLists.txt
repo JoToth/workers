@@ -1,0 +1,12 @@
+cmake_minimum_required(VERSION 3.25)
+project(WorkersBoundedAdmissionConsumer LANGUAGES CXX)
+find_package(Workers CONFIG REQUIRED)
+find_package(Threads REQUIRED)
+add_executable(bounded_admission ../bounded_admission_contract.cpp)
+# Only the self-spawned child fixture uses the private wire header.
+target_include_directories(bounded_admission PRIVATE ../../../src/process)
+target_compile_features(bounded_admission PRIVATE cxx_std_20)
+target_link_libraries(bounded_admission PRIVATE Workers::process Threads::Threads)
+enable_testing()
+add_test(NAME bounded_admission COMMAND bounded_admission)
+set_tests_properties(bounded_admission PROPERTIES TIMEOUT 120)

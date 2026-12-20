@@ -1,10 +1,12 @@
 # Glossary
 
 **Worker**  
-A thread owned by `ThreadPool` that executes tasks.
+An execution context in the direct Workers API, or a lower-level task lane
+when discussing a `ThreadPool`. Use the corresponding documented handle type.
 
 **Sticky task**  
-A task that is scheduled onto a specific worker to improve cache locality.
+A task targeted to a lane for locality. Strict targeting stays on that lane;
+preferred targeting can permit stealing.
 
 **Connector**  
 A transport adapter that provides multi-process / multi-node messaging.

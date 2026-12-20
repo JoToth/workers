@@ -30,7 +30,7 @@
 * POSSIBILITY OF SUCH DAMAGE.
 */
 
-#include <cpptest.h>
+#include <catch2/catch_test_macros.hpp>
 #include <Workers/queue/mpmc_queue.hpp>
 
 #include <atomic>
@@ -42,13 +42,8 @@
 
 using Workers::Queue::MpmcQueue;
 
-class MpmcQueueSuite : public Test::Suite {
+class MpmcQueueSuite {
 public:
-  MpmcQueueSuite() {
-    TEST_ADD(MpmcQueueSuite::fifo_single_thread);
-    TEST_ADD(MpmcQueueSuite::blocking_pop_wakes);
-    TEST_ADD(MpmcQueueSuite::mpmc_exactly_once);
-  }
 
   void fifo_single_thread() {
     MpmcQueue<int> q;
@@ -61,9 +56,12 @@ public:
     int b = 0;
     int c = 0;
 
-    TEST_ASSERT(q.pop(ss.get_token(), a) == Workers::Queue::PopResult::ok && a == 1);
-    TEST_ASSERT(q.pop(ss.get_token(), b) == Workers::Queue::PopResult::ok && b == 2);
-    TEST_ASSERT(q.pop(ss.get_token(), c) == Workers::Queue::PopResult::ok && c == 3);
+    REQUIRE(q.pop(ss.get_token(), a) == Workers::Queue::PopResult::ok);
+    REQUIRE(a == 1);
+    REQUIRE(q.pop(ss.get_token(), b) == Workers::Queue::PopResult::ok);
+    REQUIRE(b == 2);
+    REQUIRE(q.pop(ss.get_token(), c) == Workers::Queue::PopResult::ok);
+    REQUIRE(c == 3);
   }
 
   void blocking_pop_wakes() {
@@ -79,7 +77,7 @@ public:
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
     q.push(42);
 
-    TEST_ASSERT(Workers::TestUtil::wait_until([&]{ return got.load(std::memory_order_acquire) == 42; },
+    REQUIRE(Workers::TestUtil::wait_until([&]{ return got.load(std::memory_order_acquire) == 42; },
                                               std::chrono::milliseconds(250)));
   }
 
@@ -95,6 +93,8 @@ public:
   for (auto& x : seen) x.store(0, std::memory_order_relaxed);
 
   std::atomic<int> remaining{total};
+  std::atomic<int> invalid_values{0};
+  std::atomic<int> duplicates{0};
   std::stop_source stop;
 
   // Producers
@@ -120,10 +120,14 @@ public:
         if (q.pop(stop.get_token(), v) != Workers::Queue::PopResult::ok) break;
 
         const int idx = v;
-        TEST_ASSERT(idx >= 0 && idx < total);
-
-        auto prev = seen[static_cast<size_t>(idx)].exchange(1, std::memory_order_relaxed);
-        TEST_ASSERT(prev == 0); // no duplicates
+        if (idx < 0 || idx >= total) {
+          invalid_values.fetch_add(1, std::memory_order_relaxed);
+        } else {
+          const auto prev = seen[static_cast<size_t>(idx)].exchange(1, std::memory_order_relaxed);
+          if (prev != 0) {
+            duplicates.fetch_add(1, std::memory_order_relaxed);
+          }
+        }
 
         if (remaining.fetch_sub(1, std::memory_order_relaxed) == 1) {
           // last item consumed
@@ -135,16 +139,29 @@ public:
     });
   }
 
-  // wait for producers done (jthread joins on destruction)
-  for (auto& t : ps) { (void)t; }
+  // Join producer threads before assessing completion. No Catch2 assertions in worker threads.
+  for (auto& t : ps) t.join();
 
-  TEST_ASSERT(Workers::TestUtil::wait_until([&]{ return remaining.load(std::memory_order_relaxed) == 0; },
-                                            std::chrono::milliseconds(2000)));
+  const bool completed = Workers::TestUtil::wait_until(
+      [&]{ return remaining.load(std::memory_order_relaxed) == 0; },
+      std::chrono::milliseconds(2000));
 
   stop.request_stop();
   q.notify_all();
+  for (auto& t : cs) t.join();
+
+  REQUIRE(completed);
+  REQUIRE(remaining.load(std::memory_order_relaxed) == 0);
+  REQUIRE(invalid_values.load(std::memory_order_relaxed) == 0);
+  REQUIRE(duplicates.load(std::memory_order_relaxed) == 0);
+  for (const auto& item : seen) {
+    REQUIRE(item.load(std::memory_order_relaxed) == 1);
+  }
 }
 
 };
 
-static MpmcQueueSuite suite;
+
+TEST_CASE_METHOD(MpmcQueueSuite, "MpmcQueueSuite::fifo_single_thread", "[workers][legacy-migrated]") { fifo_single_thread(); }
+TEST_CASE_METHOD(MpmcQueueSuite, "MpmcQueueSuite::blocking_pop_wakes", "[workers][legacy-migrated]") { blocking_pop_wakes(); }
+TEST_CASE_METHOD(MpmcQueueSuite, "MpmcQueueSuite::mpmc_exactly_once", "[workers][legacy-migrated]") { mpmc_exactly_once(); }

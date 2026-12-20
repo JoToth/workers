@@ -2,7 +2,7 @@
 
 Namespace: `Workers::Multinode`
 
-Header: `Workers/multinode/registry.hpp`
+Headers: `Workers/multinode/registry.hpp`, `Workers/multinode/options.hpp`.
 
 ## Purpose
 
@@ -12,8 +12,14 @@ Header: `Workers/multinode/registry.hpp`
 
 ```cpp
 Workers::Multinode::Registry reg;
-// reg.add(std::make_unique<MyFactory>());
-auto c = reg.create("tcp", opts);
+Workers::Multinode::register_builtin_connectors(reg);
+Workers::Multinode::TcpOptions opts;
+opts.id = "example";
+opts.connect_host = "127.0.0.1";
+opts.connect_port = 9000;
+if (reg.has("tcp")) {
+    auto c = reg.create("tcp", opts); // check for null; configure opts first
+}
 ```
 
 ## Notes
@@ -21,7 +27,7 @@ auto c = reg.create("tcp", opts);
 - `register_builtin_connectors(reg)` registers the built-in factories that can be created from options alone.
 - `inproc` is intentionally not registered there because it requires an explicit shared link.
 - `create()` returns `nullptr` on lookup failure or backend creation failure.
-- The registry assumes the caller uses the matching options type for a scheme. Mixing scheme and options types is invalid usage.
+- Configure the registry before concurrent use; do not mutate it during lookups. The registry assumes the caller uses the matching options type for a scheme. Mixing scheme and options types is invalid usage.
 
 See also:
 - [Factories](multinode_factories.md)

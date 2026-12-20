@@ -1,25 +1,16 @@
 # Thread model
 
-## Worker count
+`Workers::Worker::ThreadPool` creates an exact positive `thread_count`, or
+`max(1, logical_cpu_count() * THREADS_PER_CPU_CORE)` when it is zero.
+`THREADS_PER_CPU_CORE` defaults to 1 in `Workers/config.hpp`. The direct
+Workers service has a separate default of one lane and 64 outstanding tasks.
 
-`Workers::Worker::ThreadPool` creates:
+## Pinning and scheduling
 
-`logical_cpu_count() * THREADS_PER_CPU_CORE` worker threads (minimum 1).
-
-`THREADS_PER_CPU_CORE` is a compile definition (defaults to 1).
-
-## Pinning
-
-Thread pinning is optional and controlled via `ThreadPoolOptions::pin_threads`.
-
-Pinning is best-effort:
-- On Windows it uses `SetThreadAffinityMask`
-- On Linux it uses `pthread_setaffinity_np`
-- On other platforms it is a no-op
-
-## Sticky scheduling
-
-Sticky scheduling routes tasks to a specific worker queue. This is useful for cache locality, especially when threads are pinned.
-
-See:
-- [ThreadPool API](../api/worker_thread_pool.md)
+The optional legacy `pin_threads` flag performs best-effort Linux affinity via
+`pthread_setaffinity_np`. Explicit `ThreadPoolOptions::affinity` is a distinct,
+mandatory ordered CPU mapping; construction verifies each lane's mask or fails.
+A strict sticky target stays on its lane; preferred targeting permits stealing.
+Priorities order queued tasks within a lane, not running tasks. See the
+[ThreadPool API](../api/worker_thread_pool.md) and
+[thread pool internals](../internal/thread_pool_internals.md).

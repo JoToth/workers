@@ -61,7 +61,8 @@
         "WORKERS_BUILD_TESTS": "ON",
         "WORKERS_BUILD_EXAMPLES": "OFF",
         "WORKERS_BUILD_BENCHMARKS": "OFF",
-        "WORKERS_ENABLE_COVERAGE": "ON"
+        "WORKERS_ENABLE_COVERAGE": "ON",
+        "WORKERS_ENABLE_TLS": "ON"
       }
     },
     {
@@ -75,14 +76,50 @@
         "WORKERS_BUILD_BENCHMARKS": "ON",
         "WORKERS_ENABLE_COVERAGE": "OFF"
       }
+    },
+    {
+      "name": "qualification",
+      "displayName": "Qualification driver (Linux; no dependency build)",
+      "binaryDir": "${sourceDir}/build/qualification-driver",
+      "cacheVariables": {
+        "WORKERS_QUALIFICATION_ONLY": "ON"
+      }
     }
   ],
   "buildPresets": [
-    { "name": "dev", "configurePreset": "dev", "jobs": 0 },
-    { "name": "release", "configurePreset": "release", "jobs": 0 },
-    { "name": "tests", "configurePreset": "tests", "jobs": 0 },
-    { "name": "coverage", "configurePreset": "coverage", "jobs": 0 },
-    { "name": "bench", "configurePreset": "bench", "jobs": 0 }
+    {
+      "name": "dev",
+      "configurePreset": "dev",
+      "jobs": 0
+    },
+    {
+      "name": "release",
+      "configurePreset": "release",
+      "jobs": 0
+    },
+    {
+      "name": "tests",
+      "configurePreset": "tests",
+      "jobs": 0
+    },
+    {
+      "name": "coverage",
+      "configurePreset": "coverage",
+      "jobs": 0
+    },
+    {
+      "name": "bench",
+      "configurePreset": "bench",
+      "jobs": 0
+    },
+    {
+      "name": "qualification",
+      "configurePreset": "qualification",
+      "targets": [
+        "qualification"
+      ],
+      "jobs": 1
+    }
   ],
   "testPresets": [
     {

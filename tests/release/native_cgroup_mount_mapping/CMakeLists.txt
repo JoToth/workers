@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.25)
+project(WorkersNativeCgroupMountMappingContract LANGUAGES CXX)
+find_package(Workers 1.0.0 EXACT CONFIG REQUIRED)
+add_executable(native_cgroup_mount_mapping_contract main.cpp)
+target_compile_features(native_cgroup_mount_mapping_contract PRIVATE cxx_std_20)
+target_link_libraries(native_cgroup_mount_mapping_contract PRIVATE Workers::Workers)

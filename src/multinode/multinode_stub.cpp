@@ -40,8 +40,17 @@ struct InprocLink {}; // opaque stub
 std::shared_ptr<InprocLink> make_inproc_link() { return nullptr; }
 
 ConnectorPtr make_inproc(std::shared_ptr<InprocLink>, const InprocOptions&) noexcept { return nullptr; }
+ConnectorPtr make_inproc(InprocLinkPtr, const InprocOptions&, const ThreadOptions&) noexcept { return nullptr; }
+ConnectorPtr make_inproc(InprocLinkPtr, const InprocOptions&, const ThreadOptions&, const PoolHandle&) noexcept { return nullptr; }
 ConnectorPtr make_tcp(const TcpOptions&) noexcept { return nullptr; }
+ConnectorPtr make_tcp(const TcpOptions&, const ThreadOptions&) noexcept { return nullptr; }
+ConnectorPtr make_tcp(const TcpOptions&, const ThreadOptions&, const PoolHandle&) noexcept { return nullptr; }
 ConnectorPtr make_mqtt(const MqttOptions&) noexcept { return nullptr; }
+ConnectorPtr make_mqtt(const MqttOptions&, const ThreadOptions&) noexcept { return nullptr; }
+ConnectorPtr make_mqtt(const MqttOptions&, const ThreadOptions&, const PoolHandle&) noexcept { return nullptr; }
+ConnectorPtr make_mqtt(const MqttOptions&, const MqttSecurityOptions&) noexcept { return nullptr; }
+ConnectorPtr make_mqtt(const MqttOptions&, const MqttSecurityOptions&, const ThreadOptions&) noexcept { return nullptr; }
+ConnectorPtr make_mqtt(const MqttOptions&, const MqttSecurityOptions&, const ThreadOptions&, const PoolHandle&) noexcept { return nullptr; }
 
 void register_builtin_connectors(Registry&) {}
 

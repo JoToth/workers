@@ -17,22 +17,27 @@ large numbers of logical tasks mapped onto a limited number of OS threads.
 The benchmark uses strided term assignment:
 k = worker_id + iteration * V
 
-This ensures:
-- No contention
-- Deterministic reduction
-- Cache-local computation
+This partitions terms independently; aggregation and scheduling still have
+coordination overhead.
 
 ## e – Euler Series
 
 e = Σ 1/n!
 
-The benchmark distributes term ranges across workers and aggregates results.
+The example distributes strided terms and computes the inverse factorial
+from scratch for each term. It emits progress during execution; this is a
+long-running exploratory workload, not an efficient numerical algorithm.
 
-## Scaling Expectations
+## Build
 
-Performance scales with:
-- CPU core count
-- Cache locality
-- Chunk size tuning
+```sh
+cmake --preset bench
+cmake --build --preset bench --parallel 16
+```
 
-These workloads are intended for performance experimentation, not unit testing.
+The executables are `build/bench/out/benchmarks/workers_bench_pi_leibniz_virtual_workers`
+and `build/bench/out/benchmarks/workers_bench_e_euler_virtual_workers`.
+The optional `WORKERS_USE_BOOST_MP` flag enables the multiprecision example
+path. These are exploratory workloads, not regression tests or validated
+throughput/scale claims. See the [installed benchmark](../performance.md) for
+the fixed measurement contract.

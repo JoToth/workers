@@ -47,6 +47,8 @@
 #define WORKERS_ENABLE_MQTT 0
 #endif
 
+namespace Workers { struct ThreadOptions; class PoolHandle; }
+
 namespace Workers::Multinode {
 
 // Forward-declared link type for in-process connectors.
@@ -63,17 +65,29 @@ WORKERS_API InprocLinkPtr make_inproc_link();
  * @return nullptr if multinode is disabled.
  */
 WORKERS_API ConnectorPtr make_inproc(InprocLinkPtr link, const InprocOptions& opt) noexcept;
+// Opt-in managed receive thread; the original factory remains unchanged.
+WORKERS_API ConnectorPtr make_inproc(InprocLinkPtr link, const InprocOptions& opt, const ThreadOptions& thread) noexcept;
+WORKERS_API ConnectorPtr make_inproc(InprocLinkPtr link, const InprocOptions& opt, const ThreadOptions& thread, const PoolHandle& pool) noexcept;
 
 /**
  * @brief Create a TCP connector.
  * @return nullptr if TCP is compiled out or multinode is disabled.
  */
 WORKERS_API ConnectorPtr make_tcp(const TcpOptions& opt) noexcept;
+// Opt-in managed I/O thread; a pool-owned connector does not consume a task lane.
+WORKERS_API ConnectorPtr make_tcp(const TcpOptions& opt, const ThreadOptions& thread) noexcept;
+WORKERS_API ConnectorPtr make_tcp(const TcpOptions& opt, const ThreadOptions& thread, const PoolHandle& pool) noexcept;
 
 /**
  * @brief Create an MQTT connector.
  * @return nullptr if MQTT is compiled out or multinode is disabled.
  */
 WORKERS_API ConnectorPtr make_mqtt(const MqttOptions& opt) noexcept;
+// Managed network loop; the pool overload owns a thread, not a task lane.
+WORKERS_API ConnectorPtr make_mqtt(const MqttOptions&, const ThreadOptions&) noexcept;
+WORKERS_API ConnectorPtr make_mqtt(const MqttOptions&, const ThreadOptions&, const PoolHandle&) noexcept;
+WORKERS_API ConnectorPtr make_mqtt(const MqttOptions&, const MqttSecurityOptions&) noexcept;
+WORKERS_API ConnectorPtr make_mqtt(const MqttOptions&, const MqttSecurityOptions&, const ThreadOptions&) noexcept;
+WORKERS_API ConnectorPtr make_mqtt(const MqttOptions&, const MqttSecurityOptions&, const ThreadOptions&, const PoolHandle&) noexcept;
 
 } // namespace Workers::Multinode

@@ -30,7 +30,7 @@
 * POSSIBILITY OF SUCH DAMAGE.
 */
 
-#include <cpptest.h>
+#include <catch2/catch_test_macros.hpp>
 #include <Workers/queue/mpmc_queue.hpp>
 
 #include <atomic>
@@ -39,11 +39,8 @@
 
 using namespace Workers::Queue;
 
-class QueueSuite : public Test::Suite {
+class QueueSuite {
 public:
-  QueueSuite() {
-    TEST_ADD(QueueSuite::test_push_pop);
-  }
 
   void test_push_pop() {
     MpmcQueue<int> q;
@@ -53,6 +50,7 @@ public:
       q.notify_all();
     });
 
+    std::atomic<int> consumed{0};
     std::jthread consumer([&](std::stop_token st){
       int count = 0;
       while (!st.stop_requested() && count < 100) {
@@ -60,9 +58,13 @@ public:
         if (q.pop(st, v) != Workers::Queue::PopResult::ok) break;
         ++count;
       }
-      TEST_ASSERT(count == 100);
+      consumed.store(count, std::memory_order_relaxed);
     });
+    producer.join();
+    consumer.join();
+    REQUIRE(consumed.load(std::memory_order_relaxed) == 100);
   }
 };
 
-static QueueSuite suite;
+
+TEST_CASE_METHOD(QueueSuite, "QueueSuite::test_push_pop", "[workers][legacy-migrated]") { test_push_pop(); }

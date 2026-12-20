@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.25)
+project(WorkersDownstreamSmoke LANGUAGES CXX)
+find_package(Workers REQUIRED CONFIG)
+add_executable(workers_downstream_smoke downstream_smoke.cpp)
+target_compile_features(workers_downstream_smoke PRIVATE cxx_std_20)
+target_link_libraries(workers_downstream_smoke PRIVATE Workers::Workers)

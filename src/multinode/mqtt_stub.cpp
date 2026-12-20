@@ -34,4 +34,9 @@
 
 namespace Workers::Multinode {
 ConnectorPtr make_mqtt(const MqttOptions&) noexcept { return nullptr; }
+ConnectorPtr make_mqtt(const MqttOptions&, const ThreadOptions&) noexcept { return nullptr; }
+ConnectorPtr make_mqtt(const MqttOptions&, const ThreadOptions&, const PoolHandle&) noexcept { return nullptr; }
+ConnectorPtr make_mqtt(const MqttOptions&, const MqttSecurityOptions&) noexcept { return nullptr; }
+ConnectorPtr make_mqtt(const MqttOptions&, const MqttSecurityOptions&, const ThreadOptions&) noexcept { return nullptr; }
+ConnectorPtr make_mqtt(const MqttOptions&, const MqttSecurityOptions&, const ThreadOptions&, const PoolHandle&) noexcept { return nullptr; }
 }

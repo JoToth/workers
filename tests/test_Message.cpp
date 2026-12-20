@@ -30,7 +30,7 @@
 * POSSIBILITY OF SUCH DAMAGE.
 */
 
-#include <cpptest.h>
+#include <catch2/catch_test_macros.hpp>
 #include <Workers/queue/message.hpp>
 
 #include <cstdint>
@@ -38,17 +38,13 @@
 
 using Workers::Queue::Message;
 
-class MessageSuite : public Test::Suite {
+class MessageSuite {
 public:
-  MessageSuite() {
-    TEST_ADD(MessageSuite::default_construct);
-    TEST_ADD(MessageSuite::move_construct);
-  }
 
   void default_construct() {
     Message m;
-    TEST_ASSERT(m.topic.empty());
-    TEST_ASSERT(m.body.empty());
+    REQUIRE(m.topic.empty());
+    REQUIRE(m.body.empty());
   }
 
   void move_construct() {
@@ -57,10 +53,12 @@ public:
     a.body = std::vector<std::uint8_t>{1,2,3};
 
     Message b = std::move(a);
-    TEST_ASSERT(b.topic == "t");
-    TEST_ASSERT(b.body.size() == 3);
-    TEST_ASSERT(b.body[0] == 1);
+    REQUIRE(b.topic == "t");
+    REQUIRE(b.body.size() == 3);
+    REQUIRE(b.body[0] == 1);
   }
 };
 
-static MessageSuite suite;
+
+TEST_CASE_METHOD(MessageSuite, "MessageSuite::default_construct", "[workers][legacy-migrated]") { default_construct(); }
+TEST_CASE_METHOD(MessageSuite, "MessageSuite::move_construct", "[workers][legacy-migrated]") { move_construct(); }

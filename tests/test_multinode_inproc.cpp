@@ -30,7 +30,7 @@
 * POSSIBILITY OF SUCH DAMAGE.
 */
 
-#include <cpptest.h>
+#include <catch2/catch_test_macros.hpp>
 #include <Workers/multinode/connectors.hpp>
 
 #include <atomic>
@@ -39,11 +39,8 @@
 
 using namespace Workers;
 
-class InprocSuite : public Test::Suite {
+class InprocSuite {
 public:
-  InprocSuite() {
-    TEST_ADD(InprocSuite::test_inproc_roundtrip);
-  }
 
   void test_inproc_roundtrip() {
     auto link = Multinode::make_inproc_link();
@@ -52,7 +49,7 @@ public:
 
     if (!a || !b) {
       // Multinode compiled out: treat as skipped.
-      TEST_ASSERT(true);
+      REQUIRE(true);
       return;
     }
 
@@ -70,8 +67,9 @@ public:
     a->stop();
     b->stop();
 
-    TEST_ASSERT(got.load(std::memory_order_relaxed) == 2);
+    REQUIRE(got.load(std::memory_order_relaxed) == 2);
   }
 };
 
-static InprocSuite suite;
+
+TEST_CASE_METHOD(InprocSuite, "InprocSuite::test_inproc_roundtrip", "[workers][legacy-migrated]") { test_inproc_roundtrip(); }

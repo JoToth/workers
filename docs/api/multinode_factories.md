@@ -23,12 +23,15 @@ Factory functions return `nullptr` when the relevant backend is unavailable. Com
 
 - multinode support is compiled out
 - the specific backend is compiled out
-- the backend is only a stub integration point
 - options are rejected by the backend implementation
 
 ### MQTT
 
-The MQTT entry point is currently an integration hook unless you provide a backend. It should not be treated as a bundled, production-ready transport by default builds.
+The MQTT 3.1.1 implementation is optional (`WORKERS_ENABLE_MQTT=ON`,
+libmosquitto >= 2.0); the default OFF build retains all nullable factory
+symbols. See [Managed MQTT](workers.md#managed-mqtt-network-thread) for the
+managed-thread, authentication, TLS and delivery contract. The U18 real-broker and kernel runtime tests passed; the MQTT-enabled installed distribution evidence remains separate. The backend is private and can be
+replaced without exposing libmosquitto in public headers.
 
 See also:
 - [Connector](multinode_connector.md)

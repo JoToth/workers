@@ -31,6 +31,8 @@
 */
 
 #include "Workers/multinode/connectors.hpp"
+#include <Workers/Workers.hpp>
+#include <stdexcept>
 #include "Workers/multinode/registry.hpp"
 #include "Workers/queue/mpmc_queue.hpp"
 
@@ -46,53 +48,67 @@ struct InprocLink {
 };
 
 class InprocConnector final : public Connector {
+    struct Receiver {
+        std::shared_ptr<InprocLink> link;
+        int endpoint;
+        std::atomic<bool> running{false};
+        Receiver(std::shared_ptr<InprocLink> l, int e) : link(std::move(l)), endpoint(e) {}
+    };
 public:
-  InprocConnector(std::shared_ptr<InprocLink> link, int endpoint, std::string id)
-      : link_(std::move(link)), endpoint_(endpoint), id_(std::move(id)) {}
+    InprocConnector(std::shared_ptr<InprocLink> link, int endpoint, std::string id,
+                    std::optional<ThreadOptions> thread = {}, std::optional<PoolHandle> pool = {})
+        : receiver_(std::make_shared<Receiver>(std::move(link), endpoint)), id_(std::move(id)),
+          options_(std::move(thread)), pool_(std::move(pool)) {}
+    ~InprocConnector() override { try { stop(); } catch (...) {} }
 
-  ~InprocConnector() override { stop(); }
-
-  void start(MessageHandler on_msg) override {
-    if (rx_.joinable()) stop();
-    handler_ = std::move(on_msg);
-    running_.store(true, std::memory_order_release);
-    rx_ = std::jthread([this](std::stop_token st) { rx_loop(st); });
-  }
-
-  void stop() override {
-    running_.store(false, std::memory_order_release);
-    handler_ = {};
-    if (rx_.joinable()) rx_.request_stop();
-    if (link_) {
-      link_->a_to_b.close();
-      link_->b_to_a.close();
+    void start(MessageHandler on_msg) override {
+        if (rx_.joinable() || managed_) stop();
+        receiver_->running.store(true, std::memory_order_release);
+        auto body = [state = receiver_, handler = std::move(on_msg)](std::stop_token st) {
+            auto& inbox = state->endpoint == 0 ? state->link->b_to_a : state->link->a_to_b;
+            while (!st.stop_requested() && state->running.load(std::memory_order_acquire)) {
+                Queue::Message m;
+                if (inbox.pop(st, m) != Queue::PopResult::ok) break;
+                if (!st.stop_requested() && state->running.load(std::memory_order_acquire) && handler) handler(m);
+            }
+        };
+        try {
+            if (options_) {
+                auto thread = pool_ ? pool_->create_thread(*options_, std::move(body)) : Workers::create_thread(*options_, std::move(body));
+                if (!thread) throw std::runtime_error("inproc managed receive thread startup failed");
+                managed_.emplace(std::move(thread));
+            } else rx_ = std::jthread(std::move(body));
+        } catch (...) {
+            receiver_->running.store(false, std::memory_order_release);
+            throw;
+        }
     }
-  }
-
-  void publish(Queue::Message msg) override {
-    if (endpoint_ == 0) link_->a_to_b.push(std::move(msg));
-    else link_->b_to_a.push(std::move(msg));
-  }
-
-  std::string id() const override { return id_; }
-
+    void stop() override {
+        receiver_->running.store(false, std::memory_order_release);
+        if (rx_.joinable()) rx_.request_stop();
+        receiver_->link->a_to_b.close();
+        receiver_->link->b_to_a.close();
+        if (rx_.joinable() && rx_.get_id() != std::this_thread::get_id()) rx_.join();
+        if (managed_) {
+            auto status = managed_->stop();
+            if (status) status = managed_->remove();
+            if (!status && status.code != ErrorCode::stale_handle)
+                throw std::runtime_error("inproc managed receive thread cleanup pending");
+            managed_.reset();
+        }
+    }
+    void publish(Queue::Message msg) override {
+        if (receiver_->endpoint == 0) receiver_->link->a_to_b.push(std::move(msg));
+        else receiver_->link->b_to_a.push(std::move(msg));
+    }
+    std::string id() const override { return id_; }
 private:
-  void rx_loop(std::stop_token st) {
-    auto& inbox = (endpoint_ == 0) ? link_->b_to_a : link_->a_to_b;
-    while (!st.stop_requested() && running_.load(std::memory_order_acquire)) {
-      Queue::Message m;
-      const auto pop_result = inbox.pop(st, m);
-      if (pop_result != Queue::PopResult::ok) break;
-      if (handler_) handler_(m);
-    }
-  }
-
-  std::shared_ptr<InprocLink> link_;
-  int endpoint_ = 0;
-  std::string id_;
-  std::atomic<bool> running_{false};
-  MessageHandler handler_;
-  std::jthread rx_;
+    std::shared_ptr<Receiver> receiver_;
+    std::string id_;
+    std::optional<ThreadOptions> options_;
+    std::optional<PoolHandle> pool_;
+    std::optional<ThreadHandle> managed_;
+    std::jthread rx_;
 };
 
 InprocLinkPtr make_inproc_link() {
@@ -102,9 +118,21 @@ InprocLinkPtr make_inproc_link() {
 ConnectorPtr make_inproc(InprocLinkPtr link, const InprocOptions& opt) noexcept {
   if (!link) return nullptr;
   if (opt.endpoint != 0 && opt.endpoint != 1) return nullptr;
-  return std::make_unique<InprocConnector>(std::move(link), opt.endpoint, opt.id);
+  try { return std::make_unique<InprocConnector>(std::move(link), opt.endpoint, opt.id); }
+  catch (...) { return nullptr; }
 }
 
+
+ConnectorPtr make_inproc(InprocLinkPtr link, const InprocOptions& opt, const ThreadOptions& thread) noexcept {
+    if (!link || (opt.endpoint != 0 && opt.endpoint != 1)) return nullptr;
+    try { return std::make_unique<InprocConnector>(std::move(link), opt.endpoint, opt.id, thread); }
+    catch (...) { return nullptr; }
+}
+ConnectorPtr make_inproc(InprocLinkPtr link, const InprocOptions& opt, const ThreadOptions& thread, const PoolHandle& pool) noexcept {
+    if (!link || (opt.endpoint != 0 && opt.endpoint != 1)) return nullptr;
+    try { return std::make_unique<InprocConnector>(std::move(link), opt.endpoint, opt.id, thread, pool); }
+    catch (...) { return nullptr; }
+}
 
 // ---- Built-in factory registrations ----
 

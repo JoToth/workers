@@ -30,7 +30,7 @@
 * POSSIBILITY OF SUCH DAMAGE.
 */
 
-#include <cpptest.h>
+#include <catch2/catch_test_macros.hpp>
 
 #include <Workers/multinode/connectors.hpp>
 #include <Workers/queue/message.hpp>
@@ -77,12 +77,8 @@ static bool bytes_equal(const std::vector<unsigned char>& v, const char* s) {
   return true;
 }
 
-class InprocConnectorSuite : public Test::Suite {
+class InprocConnectorSuite {
 public:
-  InprocConnectorSuite() {
-    TEST_ADD(InprocConnectorSuite::a_to_b_delivery);
-    TEST_ADD(InprocConnectorSuite::stop_unblocks);
-  }
 
   void a_to_b_delivery() {
     auto link = Workers::Multinode::make_inproc_link();
@@ -90,8 +86,8 @@ public:
     auto A = Workers::Multinode::make_inproc(link, Workers::Multinode::InprocOptions{.id="A", .endpoint=0});
     auto B = Workers::Multinode::make_inproc(link, Workers::Multinode::InprocOptions{.id="B", .endpoint=1});
 
-    TEST_ASSERT(A != nullptr);
-    TEST_ASSERT(B != nullptr);
+    REQUIRE(A != nullptr);
+    REQUIRE(B != nullptr);
 
     std::atomic<bool> got{false};
 
@@ -104,7 +100,7 @@ public:
     A->start([](const Workers::Queue::Message&) {});
     A->publish(Workers::Queue::Message{.topic="t", .body=to_bytes("hello")});
 
-    TEST_ASSERT(wait_until([&] { return got.load(std::memory_order_acquire); }, 2000ms));
+    REQUIRE(wait_until([&] { return got.load(std::memory_order_acquire); }, 2000ms));
 
     A->stop();
     B->stop();
@@ -113,12 +109,14 @@ public:
   void stop_unblocks() {
     auto link = Workers::Multinode::make_inproc_link();
     auto A = Workers::Multinode::make_inproc(link, Workers::Multinode::InprocOptions{.id="A", .endpoint=0});
-    TEST_ASSERT(A != nullptr);
+    REQUIRE(A != nullptr);
 
     A->start([](const Workers::Queue::Message&) {});
     A->stop();
-    TEST_ASSERT(true);
+    REQUIRE(true);
   }
 };
 
-static InprocConnectorSuite suite;
+
+TEST_CASE_METHOD(InprocConnectorSuite, "InprocConnectorSuite::a_to_b_delivery", "[workers][legacy-migrated]") { a_to_b_delivery(); }
+TEST_CASE_METHOD(InprocConnectorSuite, "InprocConnectorSuite::stop_unblocks", "[workers][legacy-migrated]") { stop_unblocks(); }

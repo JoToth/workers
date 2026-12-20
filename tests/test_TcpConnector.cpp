@@ -31,7 +31,7 @@
 */
 
 
-#include <cpptest.h>
+#include <catch2/catch_test_macros.hpp>
 
 #include <Workers/multinode/connectors.hpp>
 #include <Workers/multinode/options.hpp>
@@ -48,12 +48,8 @@ using namespace Workers::Multinode;
 
 #if WORKERS_ENABLE_MULTINODE && WORKERS_ENABLE_TCP
 
-class TcpConnectorSuite : public Test::Suite {
+class TcpConnectorSuite {
 public:
-  TcpConnectorSuite() {
-    TEST_ADD(TcpConnectorSuite::client_to_server_and_back);
-    TEST_ADD(TcpConnectorSuite::stop_before_start_is_safe);
-  }
 
   void client_to_server_and_back() {
     using namespace std::chrono_literals;
@@ -78,9 +74,9 @@ public:
       if (server && client) { chosen = port; break; }
     }
 
-    TEST_ASSERT(server.get() != nullptr);
-    TEST_ASSERT(client.get() != nullptr);
-    TEST_ASSERT(chosen != 0);
+    REQUIRE(server.get() != nullptr);
+    REQUIRE(client.get() != nullptr);
+    REQUIRE(chosen != 0);
 
     std::atomic<int> server_got{0};
     std::atomic<int> client_got{0};
@@ -97,10 +93,10 @@ public:
     std::this_thread::sleep_for(30ms);
 
     client->publish(Workers::Queue::Message{"ping", {1,2,3}});
-    TEST_ASSERT(Workers::TestUtil::wait_until([&]{ return server_got.load() >= 1; }, 1500ms));
+    REQUIRE(Workers::TestUtil::wait_until([&]{ return server_got.load() >= 1; }, 1500ms));
 
     server->publish(Workers::Queue::Message{"pong", {9,8,7}});
-    TEST_ASSERT(Workers::TestUtil::wait_until([&]{ return client_got.load() >= 1; }, 1500ms));
+    REQUIRE(Workers::TestUtil::wait_until([&]{ return client_got.load() >= 1; }, 1500ms));
 
     client->stop();
     server->stop();
@@ -113,7 +109,7 @@ public:
     opt.connect_port = 1; // almost certainly closed
 
     auto c = make_tcp(opt);
-    TEST_ASSERT(c.get() != nullptr);
+    REQUIRE(c.get() != nullptr);
 
     // Stop without start should be safe/no-op.
     c->stop();
@@ -128,3 +124,6 @@ static TcpConnectorSuite tcpConnectorSuite;
 // and no TCP tests are registered.
 
 #endif
+
+TEST_CASE_METHOD(TcpConnectorSuite, "TcpConnectorSuite::client_to_server_and_back", "[workers][legacy-migrated]") { client_to_server_and_back(); }
+TEST_CASE_METHOD(TcpConnectorSuite, "TcpConnectorSuite::stop_before_start_is_safe", "[workers][legacy-migrated]") { stop_before_start_is_safe(); }
