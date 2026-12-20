@@ -33,6 +33,8 @@
 #pragma once
 #include <atomic>
 #include <cstddef>
+#include <cstdint>
+#include <exception>
 #include <functional>
 #include <optional>
 #include <type_traits>
@@ -43,9 +45,12 @@
 #include <vector>
 
 #include "Workers/config.hpp"
+#include "Workers/scheduling.hpp"
 #include "Workers/export.hpp"
 #include "Workers/worker/affinity.hpp"
 #include "Workers/queue/mpmc_queue.hpp"
+
+namespace Workers::execution::detail { struct HostLaneStartup; }
 
 namespace Workers::Worker {
 
@@ -70,6 +75,18 @@ struct ThreadPoolOptions {
    * other workers' queues.
    */
   bool enable_steal = true;
+
+  // Zero preserves automatic thread count / unbounded admission.
+  std::size_t thread_count = 0;
+  std::size_t max_outstanding = 0;
+  // Observer runs on the executing thread; observer exceptions are contained.
+  std::function<void(std::exception_ptr)> on_task_error;
+  // Explicit, required CPU pinning (Linux). Lane i uses affinity[i % size()].
+  // Empty preserves the original best-effort pin_threads behavior.
+  std::vector<std::size_t> affinity;
+  // Restrict stealing to explicitly preferred targets; preserve FIFO lane
+  // dispatch for untargeted work when used by the unified API.
+  bool steal_preferred_only = false;
 };
 
 /**
@@ -120,8 +137,16 @@ public:
     [[nodiscard]] std::size_t index() const noexcept { return id(); }
 
   private:
-    explicit WorkerHandle(std::size_t id) noexcept : id_(id) {}
+    explicit WorkerHandle(std::size_t id, std::uint64_t owner) noexcept : id_(id), owner_(owner) {}
     std::size_t id_{};
+    std::uint64_t owner_{};
+  };
+
+  struct PushOptions {
+    std::optional<WorkerHandle> worker;
+    bool strict = true;
+    Priority priority{Priority::normal};
+    std::optional<std::uint64_t> routing_key;
   };
 
   /**
@@ -177,8 +202,33 @@ public:
   template <class F>
     requires std::invocable<std::decay_t<F>&> && std::is_constructible_v<std::decay_t<F>, F>
   [[nodiscard]] bool submit_to(WorkerHandle worker, F&& task) {
-    return submit_task(Task{std::forward<F>(task), worker.index()});
+    if (worker.owner_ != owner_) return false;
+    return submit_task(Task{std::forward<F>(task), worker.index(), true});
   }
+
+  // Options-first aliases. A strict target cannot be stolen; a preferred
+  // target may be stolen. A false result means no task was admitted.
+  template <class F>
+    requires std::invocable<std::decay_t<F>&> && std::is_constructible_v<std::decay_t<F>, F>
+  [[nodiscard]] bool push(F&& task) { return submit(std::forward<F>(task)); }
+
+  template <class F>
+    requires std::invocable<std::decay_t<F>&> && std::is_constructible_v<std::decay_t<F>, F>
+  [[nodiscard]] bool push(const PushOptions& options, F&& task) {
+    if (options.worker && (options.worker->owner_ != owner_ || options.routing_key)) return false;
+    if (!Workers::detail::valid_priority(options.priority)) return false;
+    std::optional<std::size_t> target;
+    if (options.worker) target = options.worker->index();
+    else if (options.routing_key) target = *options.routing_key % worker_count();
+    return submit_task(Task{std::forward<F>(task), target,
+        target.has_value() && options.strict, options.priority});
+  }
+
+  // External lifecycle owner only: close admission and join all lanes.
+  // Returns false if invoked from a lane of this pool. Lifecycle join calls
+  // must be serialized by the owner; request_stop may abandon queued work.
+  bool drain();
+  [[nodiscard]] bool on_worker_thread() const noexcept;
 
   /**
    * @brief Stop accepting new tasks and let already queued work drain.
@@ -192,6 +242,7 @@ public:
 
 
 private:
+  friend struct Workers::execution::detail::HostLaneStartup;
   struct Task {
     struct FnBase {
       virtual ~FnBase() = default;
@@ -200,20 +251,29 @@ private:
 
     template <class F>
     struct FnModel final : FnBase {
-      explicit FnModel(F&& fn) : fn_(std::forward<F>(fn)) {}
+      template<class U> explicit FnModel(U&& fn) : fn_(std::forward<U>(fn)) {}
       void call() override { std::invoke(fn_); }
       F fn_;
     };
 
+    struct ReleasePermit {
+      void operator()(std::atomic<std::size_t>* counter) const noexcept {
+        counter->fetch_sub(1, std::memory_order_relaxed);
+      }
+    };
+    std::unique_ptr<std::atomic<std::size_t>, ReleasePermit> permit;
     std::unique_ptr<FnBase> fn;
     std::optional<std::size_t> preferred_worker;
+    bool strict{};
+    Priority priority{Priority::normal};
 
     Task() = default;
 
     template <class F>
-    Task(F&& f, std::optional<std::size_t> preferred)
+    Task(F&& f, std::optional<std::size_t> preferred, bool fixed = false,
+         Priority level = Priority::normal)
       : fn(std::make_unique<FnModel<std::decay_t<F>>>(std::forward<F>(f))),
-        preferred_worker(preferred) {}
+        preferred_worker(preferred), strict(fixed), priority(level) {}
 
     void operator()() {
       if (fn) fn->call();
@@ -223,8 +283,10 @@ private:
   };
 
   struct WorkerState {
-    std::jthread thread;
+    // Queue must outlive its own thread even if WorkerState is destroyed
+    // independently (members are destroyed in reverse declaration order).
     Queue::BlockingQueue<Task> q;
+    std::jthread thread;
   };
 
   bool submit_task(Task t);
@@ -233,8 +295,12 @@ private:
   const WorkerState& worker(std::size_t i) const noexcept { return *workers_[i]; }
 
   void worker_main(std::size_t worker_id, std::stop_token st);
+  void execute(Task& task) noexcept;
 
   ThreadPoolOptions opt_;
+  const std::uint64_t owner_;
+  // Must outlive all queued tasks, including abandoned tasks.
+  std::atomic<std::size_t> outstanding_{0};
   std::vector<std::unique_ptr<WorkerState>> workers_;
   std::atomic<std::size_t> rr_{0};
   std::atomic<bool> accepting_{true};

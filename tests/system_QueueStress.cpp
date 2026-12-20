@@ -30,7 +30,7 @@
 * POSSIBILITY OF SUCH DAMAGE.
 */
 
-#include <cpptest.h>
+#include <catch2/catch_test_macros.hpp>
 #include <Workers/queue/mpmc_queue.hpp>
 
 #include <atomic>
@@ -43,56 +43,57 @@
 
 using Workers::Queue::MpmcQueue;
 
-class QueueStressSuite : public Test::Suite {
+class QueueStressSuite {
 public:
-  QueueStressSuite() {
-#if WORKERS_ENABLE_STRESS_TESTS
-    TEST_ADD(QueueStressSuite::run_for_short_time);
-#endif
-  }
 
 #if WORKERS_ENABLE_STRESS_TESTS
   void run_for_short_time() {
-    MpmcQueue<int> q;
-    std::atomic<bool> running{true};
-    std::atomic<int> produced{0}, consumed{0};
-
+    // Fixed work makes this repeatable and lets us prove no item was lost.
+    // Workers are joined before the queue is destroyed (including on failure).
     constexpr int producers = 8;
     constexpr int consumers = 8;
-
-    std::vector<std::jthread> ps, cs;
-    for (int i=0;i<producers;++i) {
-      ps.emplace_back([&](std::stop_token){
-        int v = i * 1'000'000;
-        while (running.load(std::memory_order_relaxed)) {
-          q.push(v++);
-          produced.fetch_add(1, std::memory_order_relaxed);
-          if ((v & 255) == 0) std::this_thread::yield();
+    constexpr int per_producer = 4000;
+    constexpr int total = producers * per_producer;
+    MpmcQueue<int> q;
+    std::atomic<int> consumed{0};
+    std::atomic<long long> sum{0};
+    std::atomic<bool> producer_failed{false};
+    {
+      std::vector<std::jthread> cs;
+      for (int i = 0; i < consumers; ++i) {
+        cs.emplace_back([&](std::stop_token) {
+          int v = 0;
+          while (q.pop({}, v) == Workers::Queue::PopResult::ok) {
+            sum.fetch_add(v, std::memory_order_relaxed);
+            consumed.fetch_add(1, std::memory_order_relaxed);
+          }
+        });
+      }
+      {
+        std::vector<std::jthread> ps;
+        for (int i = 0; i < producers; ++i) {
+          ps.emplace_back([&, i](std::stop_token) {
+            for (int k = 0; k < per_producer; ++k) {
+              if (!q.push(i * per_producer + k)) {
+                producer_failed.store(true, std::memory_order_relaxed);
+                return;
+              }
+              if ((k & 255) == 0) std::this_thread::yield();
+            }
+          });
         }
-      });
-    }
-
-    std::stop_source ss;
-    for (int i=0;i<consumers;++i) {
-      cs.emplace_back([&](std::stop_token){
-        while (running.load(std::memory_order_relaxed) || (consumed.load()<produced.load())) {
-          int x = 0;
-          if (q.pop(ss.get_token(), x) != Workers::Queue::PopResult::ok) break;
-          consumed.fetch_add(1, std::memory_order_relaxed);
-        }
-      });
-    }
-
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
-    running.store(false, std::memory_order_relaxed);
-
-    TEST_ASSERT(Workers::TestUtil::wait_until([&]{ return consumed.load() >= produced.load() - 1000; },
-                                              std::chrono::milliseconds(1000)));
-
-    ss.request_stop();
-    q.notify_all();
+      } // producers joined; no more writes
+      q.close(); // consumers drain everything before observing closed
+    } // consumers joined
+    REQUIRE_FALSE(producer_failed.load());
+    REQUIRE(consumed.load() == total);
+    REQUIRE(sum.load() == (static_cast<long long>(total) * (total - 1)) / 2);
+    REQUIRE(q.size() == 0);
   }
 #endif
 };
 
-static QueueStressSuite suite;
+
+#if WORKERS_ENABLE_STRESS_TESTS
+TEST_CASE_METHOD(QueueStressSuite, "QueueStressSuite::run_for_short_time", "[workers][legacy-migrated]") { run_for_short_time(); }
+#endif

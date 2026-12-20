@@ -30,28 +30,35 @@
 * POSSIBILITY OF SUCH DAMAGE.
 */
 
-#include <cpptest.h>
+#include <catch2/catch_test_macros.hpp>
 #include <Workers/worker/affinity.hpp>
 
 using namespace Workers::Worker;
 
-class AffinitySuite : public Test::Suite {
+class AffinitySuite {
 public:
-  AffinitySuite() {
-    TEST_ADD(AffinitySuite::cpu_count_positive);
-    TEST_ADD(AffinitySuite::pin_out_of_range_fails_or_noop);
-  }
 
   void cpu_count_positive() {
-    TEST_ASSERT(logical_cpu_count() >= 1);
+    REQUIRE(logical_cpu_count() >= 1);
   }
 
   void pin_out_of_range_fails_or_noop() {
     // If the platform supports affinity, pinning to an absurd CPU should fail.
     // On unsupported platforms, pin returns false as a no-op.
     const auto ok = pin_this_thread_to_cpu(999999);
-    TEST_ASSERT(ok == false);
+    REQUIRE(ok == false);
   }
 };
 
-static AffinitySuite suite;
+
+TEST_CASE_METHOD(AffinitySuite, "AffinitySuite::cpu_count_positive", "[workers][legacy-migrated]") { cpu_count_positive(); }
+TEST_CASE_METHOD(AffinitySuite, "AffinitySuite::pin_out_of_range_fails_or_noop", "[workers][legacy-migrated]") { pin_out_of_range_fails_or_noop(); }
+
+#if defined(__linux__)
+TEST_CASE("Linux CPU affinity attempts a valid CPU pin", "[workers][coverage][affinity]") {
+  // Containers may disallow CPU 0; the request is best-effort, not guaranteed.
+  REQUIRE(logical_cpu_count() >= 1);
+  const bool pinned = pin_this_thread_to_cpu(0);
+  (void)pinned;
+}
+#endif

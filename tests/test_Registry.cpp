@@ -30,7 +30,7 @@
 * POSSIBILITY OF SUCH DAMAGE.
 */
 
-#include <cpptest.h>
+#include <catch2/catch_test_macros.hpp>
 #include <Workers/multinode/registry.hpp>
 #include <Workers/multinode/factory.hpp>
 #include <Workers/multinode/options.hpp>
@@ -59,18 +59,14 @@ public:
 };
 } // namespace
 
-class RegistrySuite : public Test::Suite {
+class RegistrySuite {
 public:
-  RegistrySuite() {
-    TEST_ADD(RegistrySuite::create_unknown_returns_null);
-    TEST_ADD(RegistrySuite::register_and_create);
-  }
 
   void create_unknown_returns_null() {
     Registry r;
     DummyOptions o{.v=1};
     auto c = r.create("missing", o);
-    TEST_ASSERT(c == nullptr);
+    REQUIRE(c == nullptr);
   }
 
   void register_and_create() {
@@ -79,9 +75,11 @@ public:
 
     DummyOptions o{.v=7};
     auto c = r.create("dummy", o);
-    TEST_ASSERT(c != nullptr);
-    TEST_ASSERT(c->id() == "dummy");
+    REQUIRE(c != nullptr);
+    REQUIRE(c->id() == "dummy");
   }
 };
 
-static RegistrySuite suite;
+
+TEST_CASE_METHOD(RegistrySuite, "RegistrySuite::create_unknown_returns_null", "[workers][legacy-migrated]") { create_unknown_returns_null(); }
+TEST_CASE_METHOD(RegistrySuite, "RegistrySuite::register_and_create", "[workers][legacy-migrated]") { register_and_create(); }

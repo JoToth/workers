@@ -30,48 +30,46 @@
 * POSSIBILITY OF SUCH DAMAGE.
 */
 
-#include <cpptest.h>
+#include <catch2/catch_test_macros.hpp>
 #include <Workers/multinode/connector.hpp>
 #include <Workers/multinode/connectors.hpp>
 #include <Workers/multinode/options.hpp>
 
 using namespace Workers::Multinode;
 
-class ConnectorAbstractSuite : public Test::Suite {
+class ConnectorAbstractSuite {
 public:
-  ConnectorAbstractSuite() {
-    TEST_ADD(ConnectorAbstractSuite::factories_return_nullable);
-  }
 
   void factories_return_nullable() {
 #if WORKERS_ENABLE_MULTINODE
     // Inproc should exist when multinode is enabled.
     auto link = make_inproc_link();
     auto c = make_inproc(link, InprocOptions{.id="X"});
-    TEST_ASSERT(c != nullptr);
+    REQUIRE(c != nullptr);
 #else
     // All should be null when multinode is ripped out.
     auto link = make_inproc_link();
     auto a = make_inproc(link, InprocOptions{.id="X"});
-    TEST_ASSERT(a == nullptr);
+    REQUIRE(a == nullptr);
 #endif
 
     // TCP and MQTT may be stubbed based on flags.
     auto tcp = make_tcp(TcpOptions{.id="T", .connect_host="127.0.0.1", .connect_port=1});
 #if WORKERS_ENABLE_MULTINODE && WORKERS_ENABLE_TCP
     // We don't start it here; just ensure factory exists.
-    TEST_ASSERT(tcp != nullptr);
+    REQUIRE(tcp != nullptr);
 #else
-    TEST_ASSERT(tcp == nullptr);
+    REQUIRE(tcp == nullptr);
 #endif
 
     auto mqtt = make_mqtt(MqttOptions{.id="M", .broker_uri="tcp://127.0.0.1:1883", .client_id="cid"});
 #if WORKERS_ENABLE_MULTINODE && WORKERS_ENABLE_MQTT
-    TEST_ASSERT(mqtt != nullptr);
+    REQUIRE(mqtt != nullptr);
 #else
-    TEST_ASSERT(mqtt == nullptr);
+    REQUIRE(mqtt == nullptr);
 #endif
   }
 };
 
-static ConnectorAbstractSuite suite;
+
+TEST_CASE_METHOD(ConnectorAbstractSuite, "ConnectorAbstractSuite::factories_return_nullable", "[workers][legacy-migrated]") { factories_return_nullable(); }

@@ -56,7 +56,7 @@ struct TcpOptions {
   std::uint16_t listen_port = 0;
 };
 
-/** @brief Options for MQTT connector (integration point). */
+/** @brief Options for MQTT 3.1.1 connector. */
 struct MqttOptions {
   std::string id;
   std::string broker_uri;
@@ -64,6 +64,18 @@ struct MqttOptions {
   std::vector<std::string> subscribe_topics;
   int qos = 0;
   bool clean_session = true;
+};
+
+/** Optional MQTT authentication and TLS trust material. Kept separate to
+ * preserve the original MqttOptions binary layout. TLS is selected by mqtts://
+ * or ssl://; an explicit CA file or directory is required. */
+struct MqttSecurityOptions {
+  std::string username;
+  std::string password;
+  std::string ca_file;
+  std::string ca_path;
+  std::string certificate_file;
+  std::string private_key_file;
 };
 
 } // namespace Workers::Multinode

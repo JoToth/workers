@@ -39,7 +39,7 @@ namespace Workers::Multinode {
 /**
  * @brief Templated abstract factory for creating connectors.
  *
- * This template is not exported across DLL boundaries.
+ * This header template is not an exported shared-library symbol.
  */
 template <class OptionsT>
 class ConnectorFactory {

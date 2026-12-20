@@ -34,4 +34,6 @@
 
 namespace Workers::Multinode {
 ConnectorPtr make_tcp(const TcpOptions&) noexcept { return nullptr; }
+ConnectorPtr make_tcp(const TcpOptions&, const ThreadOptions&) noexcept { return nullptr; }
+ConnectorPtr make_tcp(const TcpOptions&, const ThreadOptions&, const PoolHandle&) noexcept { return nullptr; }
 }

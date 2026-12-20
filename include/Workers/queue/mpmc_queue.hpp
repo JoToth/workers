@@ -32,12 +32,14 @@
 
 #pragma once
 #include <condition_variable>
+#include <algorithm>
 #include <deque>
 #include <mutex>
 #include <atomic>
 #include <chrono>
 #include <optional>
 #include <stop_token>
+#include <utility>
 
 namespace Workers::Queue {
 
@@ -67,6 +69,20 @@ public:
     return true;
   }
 
+  // Stable insertion in an already ordered queue. Comparator is nonblocking,
+  // must not reenter the queue, and defines a strict weak ordering.
+  template<class Compare>
+  bool push_ordered(T v, Compare before) {
+    {
+      std::lock_guard lk(m_);
+      if (closed_.load(std::memory_order_acquire)) return false;
+      auto position = std::upper_bound(q_.begin(), q_.end(), v, before);
+      q_.insert(position, std::move(v));
+    }
+    cv_.notify_one();
+    return true;
+  }
+
   /**
    * @brief Pop an item, blocking until available or stop is requested.
    */
@@ -88,8 +104,14 @@ public:
    * @brief Try to pop without blocking.
    */
   bool try_pop(T& out) {
+    return try_pop_if(out, [](const T&) noexcept { return true; });
+  }
+
+  // Predicate must be nonblocking and must not reenter this queue.
+  template<class Predicate>
+  bool try_pop_if(T& out, Predicate&& eligible) {
     std::lock_guard lk(m_);
-    if (q_.empty()) return false;
+    if (q_.empty() || !eligible(std::as_const(q_.front()))) return false;
     out = std::move(q_.front());
     q_.pop_front();
     return true;
@@ -99,7 +121,10 @@ public:
    * @brief Wake all waiting consumers.
    */
   void close() {
-    closed_.store(true, std::memory_order_release);
+    {
+      std::lock_guard lk(m_);
+      closed_.store(true, std::memory_order_release);
+    }
     cv_.notify_all();
   }
 

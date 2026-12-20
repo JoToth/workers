@@ -30,7 +30,7 @@
 * POSSIBILITY OF SUCH DAMAGE.
 */
 
-#include <cpptest.h>
+#include <catch2/catch_test_macros.hpp>
 #include <Workers/worker/thread_pool.hpp>
 
 #include <atomic>
@@ -48,31 +48,19 @@ using namespace Workers::Worker;
 template <class F>
 void assert_submit_ok(F&& f) {
   if constexpr (std::is_same_v<std::invoke_result_t<F>, bool>) {
-    TEST_ASSERT(std::forward<F>(f)());
+    REQUIRE(std::forward<F>(f)());
   } else {
     std::forward<F>(f)();
   }
 }
 
-class ThreadPoolSuite : public Test::Suite {
+class ThreadPoolSuite {
 public:
-  ThreadPoolSuite() {
-    TEST_ADD(ThreadPoolSuite::worker_count_matches);
-    TEST_ADD(ThreadPoolSuite::executes_tasks);
-    TEST_ADD(ThreadPoolSuite::try_get_worker_validates_indices);
-    TEST_ADD(ThreadPoolSuite::sticky_runs_on_expected_worker);
-    TEST_ADD(ThreadPoolSuite::worker_handle_exposes_stable_id);
-    TEST_ADD(ThreadPoolSuite::current_worker_id_reports_runtime_context_only);
-    TEST_ADD(ThreadPoolSuite::accepts_move_only_tasks);
-    TEST_ADD(ThreadPoolSuite::concurrent_submitters);
-    TEST_ADD(ThreadPoolSuite::close_stops_accepting_new_tasks);
-    TEST_ADD(ThreadPoolSuite::request_stop_stops_accepting_new_tasks);
-  }
 
   void worker_count_matches() {
     ThreadPool p;
     const auto expected = std::max<std::size_t>(1, logical_cpu_count() * Workers::ThreadsPerCpuCore);
-    TEST_ASSERT(p.worker_count() == expected);
+    REQUIRE(p.worker_count() == expected);
   }
 
   void executes_tasks() {
@@ -83,7 +71,7 @@ public:
       assert_submit_ok([&]{ return p.submit([&]{ hit.fetch_add(1, std::memory_order_relaxed); }); });
     }
 
-    TEST_ASSERT(Workers::TestUtil::wait_until([&]{ return hit.load(std::memory_order_relaxed) == 1000; },
+    REQUIRE(Workers::TestUtil::wait_until([&]{ return hit.load(std::memory_order_relaxed) == 1000; },
                                               std::chrono::milliseconds(500)));
   }
 
@@ -91,30 +79,30 @@ public:
     ThreadPool p;
 
     auto valid = p.try_get_worker(0);
-    TEST_ASSERT(valid.has_value());
-    TEST_ASSERT(valid->index() == 0);
-    TEST_ASSERT(valid->id() == 0);
+    REQUIRE(valid.has_value());
+    REQUIRE(valid->index() == 0);
+    REQUIRE(valid->id() == 0);
 
     auto invalid = p.try_get_worker(p.worker_count());
-    TEST_ASSERT(!invalid.has_value());
+    REQUIRE(!invalid.has_value());
   }
 
   void worker_handle_exposes_stable_id() {
     ThreadPool p;
     auto worker = p.try_get_worker(0);
-    TEST_ASSERT(worker.has_value());
-    TEST_ASSERT(worker->id() == 0);
-    TEST_ASSERT(worker->index() == worker->id());
+    REQUIRE(worker.has_value());
+    REQUIRE(worker->id() == 0);
+    REQUIRE(worker->index() == worker->id());
   }
 
   void current_worker_id_reports_runtime_context_only() {
-    TEST_ASSERT(!current_worker_id().has_value());
+    REQUIRE(!current_worker_id().has_value());
 
     ThreadPool p;
     std::atomic<int> saw_expected{0};
 
     auto worker = p.try_get_worker(0);
-    TEST_ASSERT(worker.has_value());
+    REQUIRE(worker.has_value());
     const auto expected_id = worker->id();
 
     assert_submit_ok([&]{
@@ -126,21 +114,21 @@ public:
       });
     });
 
-    TEST_ASSERT(Workers::TestUtil::wait_until([&]{ return saw_expected.load(std::memory_order_relaxed) == 1; },
+    REQUIRE(Workers::TestUtil::wait_until([&]{ return saw_expected.load(std::memory_order_relaxed) == 1; },
                                               std::chrono::milliseconds(500)));
-    TEST_ASSERT(!current_worker_id().has_value());
+    REQUIRE(!current_worker_id().has_value());
   }
 
   void sticky_runs_on_expected_worker() {
     ThreadPool p;
-    if (p.worker_count() == 0) { TEST_ASSERT(false); return; }
+    if (p.worker_count() == 0) { REQUIRE(false); return; }
 
     std::atomic<int> ok{0};
     const std::size_t target = 0;
 
     for (int i=0;i<200;++i) {
       auto worker = p.try_get_worker(target);
-      TEST_ASSERT(worker.has_value());
+      REQUIRE(worker.has_value());
       assert_submit_ok([&]{
         return p.submit_to(*worker, [&]{
           auto wid = current_worker_id();
@@ -149,7 +137,7 @@ public:
       });
     }
 
-    TEST_ASSERT(Workers::TestUtil::wait_until([&]{ return ok.load() == 200; }, std::chrono::milliseconds(750)));
+    REQUIRE(Workers::TestUtil::wait_until([&]{ return ok.load() == 200; }, std::chrono::milliseconds(750)));
   }
 
 
@@ -164,8 +152,8 @@ public:
       });
     });
 
-    TEST_ASSERT(!payload);
-    TEST_ASSERT(Workers::TestUtil::wait_until([&]{ return hit.load(std::memory_order_relaxed) == 1; },
+    REQUIRE(!payload);
+    REQUIRE(Workers::TestUtil::wait_until([&]{ return hit.load(std::memory_order_relaxed) == 1; },
                                               std::chrono::milliseconds(500)));
   }
 
@@ -176,9 +164,9 @@ public:
     assert_submit_ok([&]{ return p.submit([&]{ hit.fetch_add(1, std::memory_order_relaxed); }); });
     p.close();
 
-    TEST_ASSERT(!p.accepting());
-    TEST_ASSERT(!p.submit([&]{ hit.fetch_add(1, std::memory_order_relaxed); }));
-    TEST_ASSERT(Workers::TestUtil::wait_until([&]{ return hit.load(std::memory_order_relaxed) == 1; },
+    REQUIRE(!p.accepting());
+    REQUIRE(!p.submit([&]{ hit.fetch_add(1, std::memory_order_relaxed); }));
+    REQUIRE(Workers::TestUtil::wait_until([&]{ return hit.load(std::memory_order_relaxed) == 1; },
                                               std::chrono::milliseconds(500)));
   }
 
@@ -186,12 +174,12 @@ public:
     ThreadPool p;
     p.request_stop();
 
-    TEST_ASSERT(!p.accepting());
-    TEST_ASSERT(!p.submit([]{}));
+    REQUIRE(!p.accepting());
+    REQUIRE(!p.submit([]{}));
 
     auto worker = p.try_get_worker(0);
-    TEST_ASSERT(worker.has_value());
-    TEST_ASSERT(!p.submit_to(*worker, []{}));
+    REQUIRE(worker.has_value());
+    REQUIRE(!p.submit_to(*worker, []{}));
   }
 
   void concurrent_submitters() {
@@ -201,18 +189,60 @@ public:
     constexpr int submitters = 8;
     constexpr int per = 1000;
 
+    std::atomic<int> rejected_submissions{0};
     std::vector<std::jthread> ts;
     for (int i=0;i<submitters;++i) {
       ts.emplace_back([&](std::stop_token){
         for (int j=0;j<per;++j) {
-          assert_submit_ok([&]{ return p.submit([&]{ hit.fetch_add(1, std::memory_order_relaxed); }); });
+          if (!p.submit([&]{ hit.fetch_add(1, std::memory_order_relaxed); })) {
+            rejected_submissions.fetch_add(1, std::memory_order_relaxed);
+          }
         }
       });
     }
 
-    TEST_ASSERT(Workers::TestUtil::wait_until([&]{ return hit.load() == submitters*per; },
-                                              std::chrono::milliseconds(1500)));
+    for (auto& t : ts) t.join();
+    const bool completed = Workers::TestUtil::wait_until(
+        [&]{ return hit.load() == submitters*per; }, std::chrono::milliseconds(1500));
+    REQUIRE(rejected_submissions.load(std::memory_order_relaxed) == 0);
+    REQUIRE(completed);
   }
 };
 
-static ThreadPoolSuite suite;
+
+// Regression: the pool must join all workers before any queue/condition
+// variable is destroyed, including when work stealing is enabled.
+TEST_CASE("ThreadPool destruction joins workers before freeing queues", "[workers][thread-pool][lifecycle]") {
+  for (int iteration = 0; iteration < 24; ++iteration) {
+    ThreadPoolOptions options{};
+    options.enable_steal = true;
+    options.prefer_cache_local = true;
+    ThreadPool pool{options};
+    REQUIRE(pool.worker_count() >= 1);
+    pool.request_stop();
+    // Destructor must remain safe while worker threads are winding down.
+  }
+}
+
+TEST_CASE_METHOD(ThreadPoolSuite, "ThreadPoolSuite::worker_count_matches", "[workers][legacy-migrated]") { worker_count_matches(); }
+TEST_CASE_METHOD(ThreadPoolSuite, "ThreadPoolSuite::executes_tasks", "[workers][legacy-migrated]") { executes_tasks(); }
+TEST_CASE_METHOD(ThreadPoolSuite, "ThreadPoolSuite::try_get_worker_validates_indices", "[workers][legacy-migrated]") { try_get_worker_validates_indices(); }
+TEST_CASE_METHOD(ThreadPoolSuite, "ThreadPoolSuite::sticky_runs_on_expected_worker", "[workers][legacy-migrated]") { sticky_runs_on_expected_worker(); }
+TEST_CASE_METHOD(ThreadPoolSuite, "ThreadPoolSuite::worker_handle_exposes_stable_id", "[workers][legacy-migrated]") { worker_handle_exposes_stable_id(); }
+TEST_CASE_METHOD(ThreadPoolSuite, "ThreadPoolSuite::current_worker_id_reports_runtime_context_only", "[workers][legacy-migrated]") { current_worker_id_reports_runtime_context_only(); }
+TEST_CASE_METHOD(ThreadPoolSuite, "ThreadPoolSuite::accepts_move_only_tasks", "[workers][legacy-migrated]") { accepts_move_only_tasks(); }
+TEST_CASE_METHOD(ThreadPoolSuite, "ThreadPoolSuite::concurrent_submitters", "[workers][legacy-migrated]") { concurrent_submitters(); }
+TEST_CASE_METHOD(ThreadPoolSuite, "ThreadPoolSuite::close_stops_accepting_new_tasks", "[workers][legacy-migrated]") { close_stops_accepting_new_tasks(); }
+TEST_CASE_METHOD(ThreadPoolSuite, "ThreadPoolSuite::request_stop_stops_accepting_new_tasks", "[workers][legacy-migrated]") { request_stop_stops_accepting_new_tasks(); }
+
+#if defined(__linux__)
+TEST_CASE("Thread pool optionally attempts CPU pinning", "[workers][coverage][affinity]") {
+  ThreadPoolOptions options{};
+  options.pin_threads = true;
+  ThreadPool pool{options};
+  std::atomic<bool> ran{false};
+  REQUIRE(pool.submit([&] { ran.store(true, std::memory_order_release); }));
+  REQUIRE(Workers::TestUtil::wait_until([&] { return ran.load(std::memory_order_acquire); },
+                                        std::chrono::seconds(3)));
+}
+#endif

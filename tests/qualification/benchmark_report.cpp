@@ -1,0 +1,29 @@
+#include <algorithm>
+#include <charconv>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <limits>
+#include <map>
+#include <stdexcept>
+#include <sstream>
+#include <string>
+#include <tuple>
+#include <vector>
+using std::string;using U=unsigned long long;using Key=std::tuple<string,U,U>;
+struct Batch{U warm,count,elapsed=0;std::vector<U> samples;};
+void require(bool ok,const string& s){if(!ok)throw std::runtime_error(s);}
+U number(const string& s){U n{};auto [p,ec]=std::from_chars(s.data(),s.data()+s.size(),n);require(ec==std::errc{}&&p==s.data()+s.size(),"invalid integer: "+s);return n;}
+std::vector<string> fields(const string& s){std::vector<string> r;size_t p=0;for(;;){auto end=s.find('\t',p);r.push_back(s.substr(p,end-p));if(end==string::npos)break;p=end+1;}return r;}
+const std::vector<string> paths={"blocking_queue","threadpool_roundtrip","policy_dispatch","policy_fifo","process_ipc","process_policy_fifo","pool_policy_fifo","tls_policy_fifo"};
+using Work=std::tuple<string,U,U,U>;
+std::vector<Work> workloads(){std::vector<Work> w;for(U size:{64,4096})for(auto& path:paths)w.emplace_back(path,size,100,1000);w.emplace_back("mtls_connect",0,2,10);return w;}
+std::map<Key,Batch> inventory(){std::map<Key,Batch> b;for(auto& [name,size,warm,count]:workloads())for(U rep:{1,2,3})b.emplace(Key{name,size,rep},Batch{warm,count,0,{}});return b;}
+struct Data{std::map<string,string> metadata;std::map<Key,Batch> batches=inventory();std::vector<Key> order;};
+Data parse(std::istream& in){Data d;for(string l;std::getline(in,l);){if(!l.empty()&&l.back()=='\r')l.pop_back();auto r=fields(l);if(r[0]=="meta"){require(r.size()==3&&!r[2].empty()&&d.metadata.emplace(r[1],r[2]).second,"invalid metadata");continue;}bool batch=r[0]=="batch";require((batch&&r.size()==7)||(r[0]=="sample"&&r.size()==6),"invalid record");Key k{r[1],number(r[2]),number(r[3])};auto it=d.batches.find(k);require(it!=d.batches.end(),"unexpected workload");auto& b=it->second;if(batch){auto elapsed=number(r[6]);require(!b.elapsed&&number(r[4])==b.warm&&number(r[5])==b.count&&elapsed,"invalid batch");b.elapsed=elapsed;d.order.push_back(k);}else{auto i=number(r[4]),duration=number(r[5]);require(b.elapsed&&i==b.samples.size()+1&&i<=b.count&&duration,"invalid sample");b.samples.push_back(duration);}}require(!in.bad(),"read error");require(d.metadata.size()==2&&d.metadata.contains("workers")&&d.metadata.contains("openssl")&&number(d.metadata.at("workers"))>0,"missing/invalid runtime metadata");require(d.order.size()==d.batches.size(),"missing batches");for(auto& [k,b]:d.batches)require(b.samples.size()==b.count,"incomplete samples");return d;}
+std::vector<double> percentiles(std::vector<U> v){require(!v.empty(),"empty percentile input");std::sort(v.begin(),v.end());std::vector<double> r;for(U p:{50,95,99})r.push_back(v[(p*v.size()+99)/100-1]/1000.0);return r;}
+void metrics(std::ostream& out,const std::vector<U>& s,U elapsed){out<<std::fixed<<std::setprecision(2)<<s.size()*1e9/elapsed<<std::setprecision(3);for(auto p:percentiles(s))out<<'\t'<<p;out<<'\n';}
+void report(const Data& d,const std::filesystem::path& output){std::ofstream file(output/"batches.tsv");require(bool(file),"cannot create batches.tsv");file<<"workload\tpayload_bytes\trep\tsamples\telapsed_ns\tops_per_s\tp50_us\tp95_us\tp99_us\n";size_t total=0;for(auto& k:d.order){auto& [n,size,rep]=k;auto& b=d.batches.at(k);total+=b.samples.size();file<<n<<'\t'<<size<<'\t'<<rep<<'\t'<<b.count<<'\t'<<b.elapsed<<'\t';metrics(file,b.samples,b.elapsed);}file.close();require(bool(file),"write error");std::cout<<"Runtime workers: "<<d.metadata.at("workers")<<"; "<<d.metadata.at("openssl")<<"\nValidated: "<<d.order.size()<<" batches, "<<total<<" samples\nWorkload\tPayload B\tSamples\tOps/s\tp50 us\tp95 us\tp99 us\n";for(auto& [name,size,warm,count]:workloads()){std::vector<U> s;U elapsed=0;for(U rep:{1,2,3}){auto& b=d.batches.at(Key{name,size,rep});require(b.elapsed<=std::numeric_limits<U>::max()-elapsed,"elapsed overflow");elapsed+=b.elapsed;s.insert(s.end(),b.samples.begin(),b.samples.end());}std::cout<<name<<'\t'<<size<<'\t'<<s.size()<<'\t';metrics(std::cout,s,elapsed);}}
+void selftest(){std::ostringstream o;o<<"meta\tworkers\t2\nmeta\topenssl\ttest\n";for(auto& [k,b]:inventory()){auto& [name,size,rep]=k;auto prefix=name+'\t'+std::to_string(size)+'\t'+std::to_string(rep);o<<"batch\t"<<prefix<<'\t'<<b.warm<<'\t'<<b.count<<'\t'<<b.count*1000<<'\n';for(U i=1;i<=b.count;++i)o<<"sample\t"<<prefix<<'\t'<<i<<"\t1000\n";}auto text=o.str();auto check=[](const string& s){std::istringstream in(s);return parse(in);};auto d=check(text);size_t n=0;for(auto& [k,b]:d.batches)n+=b.samples.size();require(d.batches.size()==51&&n==48030,"selftest inventory");auto reject=[&](const string& s){try{check(s);}catch(const std::runtime_error&){return;}throw std::runtime_error("selftest accepted invalid report");};reject(text.substr(0,text.rfind('\n',text.size()-2)+1));auto sample=text.find("sample\t"),end=text.find('\n',sample);reject(text.substr(0,end+1)+text.substr(sample,end-sample+1)+text.substr(end+1));auto invalid=text;invalid.replace(end-4,4,"0");reject(invalid);reject(text.substr(text.find('\n')+1));reject(text.substr(0,text.find("batch\t")));std::vector<U> v;for(U i=1;i<=100;++i)v.push_back(i*1000);require(percentiles(v)==std::vector<double>{50,95,99}&&percentiles({1000,2000,3000})==std::vector<double>{2,3,3},"percentile test");std::cout<<"PASS: benchmark report contracts (7/7)\n";}
+int main(int argc,char** argv){try{if(argc==2&&string(argv[1])=="--selftest")selftest();else{require(argc==3,"usage: workers_benchmark_report RAW OUTPUT");std::ifstream in(argv[1]);require(bool(in),"cannot open raw report");report(parse(in),argv[2]);}return 0;}catch(const std::exception& e){std::cerr<<"Invalid benchmark evidence: "<<e.what()<<'\n';return 1;}}

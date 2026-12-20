@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.25)
+project(WorkersNativeCgroupLifecycleContract LANGUAGES CXX)
+find_package(Workers 1.0.0 EXACT CONFIG REQUIRED)
+find_package(Threads REQUIRED)
+add_executable(native_cgroup_lifecycle_contract main.cpp)
+target_compile_features(native_cgroup_lifecycle_contract PRIVATE cxx_std_20)
+target_link_libraries(native_cgroup_lifecycle_contract PRIVATE Workers::Workers Threads::Threads)

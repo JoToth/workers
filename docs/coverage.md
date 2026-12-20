@@ -1,54 +1,36 @@
 # Coverage
 
-Coverage is supported for GCC/Clang via `lcov` + `genhtml`.
-
-## Preset workflow
-
-```bash
-cmake --preset coverage
-cmake --build --preset coverage -j
-cmake --build --preset coverage --target coverage
-```
-
-HTML report:
-
-`build/coverage/coverage/html/index.html`
-
-## Manual workflow
+The full Linux release gate requires 100% executable production line coverage.
+Use the CMake qualification driver, which builds and runs the required
+process, TLS, MQTT and delegated cgroup test configuration:
 
 ```bash
-cmake -S . -B build/manual-cov -DWORKERS_BUILD_TESTS=ON -DWORKERS_ENABLE_COVERAGE=ON
-cmake --build build/manual-cov -j
-cmake --build build/manual-cov --target coverage
+cmake --preset qualification -DWORKERS_QUALIFICATION_JOBS=16
+cmake --build --preset qualification --target coverage
 ```
 
-HTML report:
-
-`build/manual-cov/coverage/html/index.html`
+For a fresh gate build, add `-DWORKERS_QUALIFICATION_CLEAN=ON` when configuring
+the driver. Reports are written to `coverage-report/`:
+`COVERAGE.md`, `gcov-summary.txt` and `uncovered-lines.tsv`. When qualification
+runs in compact mode the reports are also copied into its retained evidence.
 
 ## Scope
 
-The coverage target is configured to include **only the library**:
+The coverage report includes only `src/*` and `include/Workers/*`. System
+headers, dependency code and tests are excluded. The independent missing-gcda
+audit and CTest evidence are mandatory; unobserved counters and skipped kernel
+tests cannot be treated as passes. Production header instantiations and
+independent production fault fixtures are included in the union.
 
-- `src/*`
-- `include/Workers/*`
-
-System headers, third-party code, and tests are excluded.
-
-## Library-only coverage
-
-The `coverage` target is configured to report coverage for the **Workers library only** (sources under `src/` and public headers under `include/Workers/`). Toolchain and third-party files are excluded by using `lcov --base-directory` and `lcov --extract`.
+The original `coverage` configure preset remains available for instrumented
+developer builds. A partial build or an MQTT-OFF measurement is diagnostic,
+not release coverage. Use the qualification target to obtain the complete
+release gate, not a separately generated HTML report.
 
 ## Cleanup
 
-Coverage artifacts under the build tree are removed by native clean:
-
-```bash
-cmake --build build/coverage --target clean
-```
-
-To also remove any leaked coverage byproducts from the source tree, use:
-
-```bash
-cmake --build build/coverage --target clean-all
-```
+Native build clean removes the standard build products. The existing
+`clean-all` target removes generated outputs in that build tree as well.
+Full compact qualification preserves its report directories while discarding
+completed disposable gate builds. See [testing](testing.md) and
+[host setup](host_setup.md).

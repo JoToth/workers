@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.25)
+project(WorkersDistributedMessaging LANGUAGES CXX)
+find_package(Workers 1.0.0 EXACT CONFIG REQUIRED)
+find_package(Threads REQUIRED)
+add_executable(distributed_messaging main.cpp)
+target_compile_features(distributed_messaging PRIVATE cxx_std_20)
+target_link_libraries(distributed_messaging PRIVATE Workers::Workers Threads::Threads)
+set(WORKERS_DEMO_TLS_FIXTURES "${CMAKE_CURRENT_SOURCE_DIR}/../../../tests/domain/tls_fixtures" CACHE PATH "Public test-only TLS credentials")
+enable_testing()
+foreach(case IN ITEMS baseline-control authenticated-dispatch peer-rejection policy-replay queued-revocation unknown-option)
+  add_test(NAME ${case} COMMAND ${CMAKE_COMMAND}
+    "-DAPP=$<TARGET_FILE:distributed_messaging>" "-DCASE=${case}"
+    "-DFIXTURES=${WORKERS_DEMO_TLS_FIXTURES}" -P "${CMAKE_CURRENT_SOURCE_DIR}/acceptance.cmake")
+  set_tests_properties(${case} PROPERTIES TIMEOUT 30)
+endforeach()

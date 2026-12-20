@@ -1,0 +1,4 @@
+// Generated for coverage builds only; not installed or exposed to consumers.
+#pragma once
+#define WORKERS_GCOV_OUTPUT_ROOT "@CMAKE_BINARY_DIR@"
+#define WORKERS_GCOV_PREFIX_STRIP "@_workers_gcov_prefix_strip@"

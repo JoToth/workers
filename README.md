@@ -1,120 +1,103 @@
 # Workers
 
-**Workers** is a portable C++20 worker-thread and message-queue library with optional multinode connectors.
+Workers is a C++20 library for local task execution, worker supervision and
+message passing. It provides optional Linux process execution, kernel isolation
+and multinode transports.
 
-**Release status:** experimental, with a stable-feeling core API for thread-pool and queue usage.
+**Version:** 1.0.0. See the [verification and support status](docs/candidate_status.md).
 
-## Highlights
+## Features
 
-- C++20 thread pool with explicit shutdown
-- blocking MPMC queue with stop-token-aware blocking pop
-- move-only task submission
-- sticky worker routing through validated `WorkerHandle`
-- optional multinode layer with `inproc`, TCP, and MQTT extension points
-- tests, stress tests, coverage, examples, and Doxygen-ready comments
+- Thread pools, move-only tasks, blocking queues, cancellation and deadlines.
+- Explicit worker, application-thread and pool lifetimes; affinity and cgroup v2 on Linux.
+- Optional process lifecycle, constrained process bodies and independently launched executables.
+- Policy-based Linux isolation, controlled IPC descriptor inheritance and authenticated TLS.
+- Optional in-process, TCP and MQTT transports.
 
-## Quick example
+Workers is a library, not a daemon, a general-purpose sandbox or a distributed
+task serialization framework. See [supported profiles](docs/operations.md).
+
+## Quick start
 
 ```cpp
-#include <Workers/worker/thread_pool.hpp>
-#include <atomic>
+#include <Workers/Workers.hpp>
+#include <chrono>
+#include <iostream>
 
 int main() {
-  using namespace Workers::Worker;
-
-  ThreadPool pool;
-  std::atomic<int> hits{0};
-
-  auto worker = pool.try_get_worker(0);
-  if (worker) {
-    pool.submit_to(*worker, [&] {
-      auto id = current_worker_id();
-      if (id && *id == worker->id()) {
-        hits.fetch_add(1, std::memory_order_relaxed);
-      }
-    });
-  }
-
-  pool.close();
+  auto task = Workers::push([] { return 42; });
+  if (!task) return 1;
+  if (!task.wait_until(std::chrono::steady_clock::now() + std::chrono::seconds(5))) return 2;
+  if (auto result = task.take_result()) std::cout << *result << '\n';
+  else return 3;
+  return Workers::stop() ? 0 : 4;
 }
 ```
 
-## Build
+Callable submission starts the default local worker lazily. Use
+`Workers::start({.lanes = 4})` for explicit initial configuration.
+See the [direct API](docs/api/workers.md) for handles, supervision and error contracts.
 
-### Dev
+## Build and install
+
+Workers 1.0 targets Linux. A C++20 compiler and CMake 3.25+ are required. The core uses SyError 1.0; an
+exact installed package is preferred, or the build resolves the pinned source
+via cppdeps. See [configuration](docs/configuration.md) for optional features,
+dependencies and platform prerequisites.
 
 ```bash
-cmake --preset dev
-cmake --build --preset dev -j
+cmake -S . -B build/release -DCMAKE_BUILD_TYPE=Release
+cmake --build build/release --parallel
+cmake --install build/release --prefix "$PWD/build/install"
 ```
 
-### Tests
+An installed-package consumer links the imported target:
+
+```cmake
+find_package(Workers 1.0.0 CONFIG REQUIRED)
+target_link_libraries(my_app PRIVATE Workers::Workers)
+```
+
+Enable process execution with `WORKERS_ENABLE_PROCESS_RUNTIME=ON`, TLS with
+`WORKERS_ENABLE_TLS=ON`, and MQTT with `WORKERS_ENABLE_MQTT=ON` at configure time.
+These optional profiles require their documented dependencies and platform support.
+
+## Examples and documentation
+
+- [Getting started](docs/getting_started.md)
+- [Standalone applications](docs/application_examples.md)
+- [Secure Sandbox](examples/applications/secure_sandbox/README.md) — actual Linux isolation observations
+- [Normal Secure Worker](examples/applications/normal_secure_worker/README.md) — isolated child lifecycle
+- [API reference](docs/api/namespace_workers.md)
+- [Complete documentation index](docs/index.md)
+
+Migration from 0.4.0 requires recompilation; see the [migration guide](docs/migration_0_4_to_1_0.md).
+
+## Development
 
 ```bash
 cmake --preset tests
-cmake --build --preset tests -j
+cmake --build --preset tests --parallel
 ctest --preset tests
 ```
 
-### Coverage
+For Linux release qualification (separate driver, no dependency fetch during
+configuration):
 
 ```bash
-cmake --preset coverage
-cmake --build --preset coverage -j
-cmake --build --preset coverage --target coverage
+cmake --preset qualification -DWORKERS_QUALIFICATION_JOBS=16
+cmake --build --preset qualification --target qualification-all
 ```
 
-### Benchmarks
+Runtime and supplemental gates can also be run independently. Compact mode is
+enabled by default and preserves logs while removing completed disposable gate
+builds. The separate maintainer `abi-reference` target captures installed
+distributions and ABI metadata into explicitly selected persistent storage;
+see [ABI reference capture](docs/acceptance.md#abi-reference-capture).
 
-```bash
-cmake --preset bench
-cmake --build --preset bench -j
-```
+See [testing](docs/testing.md), [host prerequisites](docs/host_setup.md),
+[coverage](docs/coverage.md), [qualification](docs/acceptance.md), and
+[qualification targets](tests/qualification/README.md). Build artifacts and development
+qualification logs are not part of the source distribution.
 
-## Install
-
-```bash
-cmake --preset release
-cmake --build --preset release -j
-cmake --install build/release --prefix <install-prefix>
-```
-
-Consumers can then use `find_package(Workers CONFIG REQUIRED)`.
-
-## Documentation
-
-Start with [docs/index.md](docs/index.md).
-
-Useful entry points:
-- [Getting started](docs/getting_started.md)
-- [ThreadPool API](docs/api/worker_thread_pool.md)
-- [Blocking queue API](docs/api/queue_blocking.md)
-- [Multinode factories](docs/api/multinode_factories.md)
-- [Public API stability](docs/public/stability.md)
-
-## Cleanup
-
-```bash
-cmake -P tools/prune.cmake
-```
-
-For non-preset build trees, run `clean-all` in that build directory as well.
-
-## Optional CLI
-
-The core `Workers` library does not parse command-line arguments and does not depend on CLI tooling.
-An optional `workers_cli` executable can be built with `argtree`, a header-only hierarchical CLI parser.
-
-- Enable it with `-DWORKERS_BUILD_CLI=ON`
-- Either vendor `argtree` under `third_party/argtree/include/argtree/argtree.hpp`
-- Or configure with `-DWORKERS_FETCH_ARGTREE=ON` to fetch it through `cppdeps` at configure time
-- The `argtree` dependency is declared in `deps.cmake` and pinned to tag `v0.1`
-- The default cppdeps bootstrap tag is `v1.0` and can be overridden with `-DWORKERS_CPPDEPS_TAG=<tag-or-commit>`
-
-Example:
-
-```bash
-cmake -S . -B build -DWORKERS_BUILD_CLI=ON -DWORKERS_FETCH_ARGTREE=ON
-```
-
-This keeps the library target dependency-light while still allowing repo tooling to use a richer CLI. `cppdeps` writes its lockfile inside the build tree as `deps.lock.cmake`.
+[Contributing](CONTRIBUTING.md) · [License (BSD 3-Clause)](LICENSE) · [Changelog](CHANGELOG.md)

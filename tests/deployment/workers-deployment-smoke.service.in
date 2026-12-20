@@ -1,0 +1,17 @@
+[Unit]
+Description=Workers deployment acceptance smoke (not an application daemon)
+
+[Service]
+Type=oneshot
+Delegate=yes
+KillMode=control-group
+TimeoutStartSec=90s
+TimeoutStopSec=15s
+Restart=no
+UMask=0077
+NoNewPrivileges=yes
+MemoryMax=512M
+TasksMax=128
+ExecStart=/usr/bin/env -u LD_LIBRARY_PATH -u LD_PRELOAD -u LD_AUDIT -u GCOV_PREFIX -u GCOV_PREFIX_STRIP -u WORKERS_QUALIFICATION_AUTO_FIXTURES @CMAKE_INSTALL_PREFIX@/libexec/workers-deployment/bootstrap @CMAKE_INSTALL_PREFIX@/libexec/workers-deployment/workers_deployment_smoke --full @WORKERS_SMOKE_CREDENTIAL_DIR@ @CMAKE_INSTALL_PREFIX@/libexec/workers-deployment/workers_deployment_echo @CMAKE_INSTALL_PREFIX@/libexec/workers-deployment/workers_deployment_kernel_probe
+StandardOutput=journal
+StandardError=journal

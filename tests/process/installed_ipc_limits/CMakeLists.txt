@@ -1,0 +1,12 @@
+cmake_minimum_required(VERSION 3.25)
+project(WorkersIpcLimitsConsumer LANGUAGES CXX)
+find_package(Workers CONFIG REQUIRED)
+find_package(Threads REQUIRED)
+add_executable(ipc_limits ../ipc_limits_contract.cpp)
+# Only the self-spawned child fixture uses the private wire header.
+target_include_directories(ipc_limits PRIVATE ../../../src/process)
+target_compile_features(ipc_limits PRIVATE cxx_std_20)
+target_link_libraries(ipc_limits PRIVATE Workers::process Threads::Threads)
+enable_testing()
+add_test(NAME ipc_limits COMMAND ipc_limits)
+set_tests_properties(ipc_limits PROPERTIES TIMEOUT 120)

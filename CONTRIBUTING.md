@@ -8,6 +8,7 @@ Thanks for contributing to Workers. This document describes how to contribute to
 - Route build, documentation, coverage, benchmark, and test outputs into `${CMAKE_BINARY_DIR}`.
 - When adding a new target that generates files, also make sure it participates in cleanup.
 - Follow the existing code style and conventions in the project. Keep formatting consistent with surrounding code.
+- Avoid magic numbers for semantic values such as process exit statuses, protocol states and policy limits. Use descriptive enums, named constants or existing standard/kernel symbols. Keep externally observable numeric contracts stable during refactoring; tests should retain independent expectations. Ordinary arithmetic and API-required literals need not be named mechanically.
 - Contributors should run tests before submitting changes. New features should include tests where applicable.
 
 ## Recommended workflow

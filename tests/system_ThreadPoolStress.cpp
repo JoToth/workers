@@ -30,7 +30,7 @@
 * POSSIBILITY OF SUCH DAMAGE.
 */
 
-#include <cpptest.h>
+#include <catch2/catch_test_macros.hpp>
 #include <Workers/worker/thread_pool.hpp>
 
 #include <atomic>
@@ -43,13 +43,8 @@
 
 using namespace Workers::Worker;
 
-class ThreadPoolStressSuite : public Test::Suite {
+class ThreadPoolStressSuite {
 public:
-  ThreadPoolStressSuite() {
-#if WORKERS_ENABLE_STRESS_TESTS
-    TEST_ADD(ThreadPoolStressSuite::construct_destroy_loop);
-#endif
-  }
 
 #if WORKERS_ENABLE_STRESS_TESTS
   void construct_destroy_loop() {
@@ -57,13 +52,16 @@ public:
       ThreadPool p;
       std::atomic<int> hit{0};
       for (int i=0;i<2000;++i) {
-        p.submit([&]{ hit.fetch_add(1, std::memory_order_relaxed); });
+        REQUIRE(p.submit([&]{ hit.fetch_add(1, std::memory_order_relaxed); }));
       }
-      TEST_ASSERT(Workers::TestUtil::wait_until([&]{ return hit.load() == 2000; },
+      REQUIRE(Workers::TestUtil::wait_until([&]{ return hit.load() == 2000; },
                                                 std::chrono::milliseconds(1000)));
     }
   }
 #endif
 };
 
-static ThreadPoolStressSuite suite;
+
+#if WORKERS_ENABLE_STRESS_TESTS
+TEST_CASE_METHOD(ThreadPoolStressSuite, "ThreadPoolStressSuite::construct_destroy_loop", "[workers][legacy-migrated]") { construct_destroy_loop(); }
+#endif

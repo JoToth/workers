@@ -8,6 +8,7 @@ set(_dirs
   "${REPO_ROOT}/build/tests"
   "${REPO_ROOT}/build/coverage"
   "${REPO_ROOT}/build/bench"
+  "${REPO_ROOT}/build/qualification-driver"
 )
 
 foreach(_dir IN LISTS _dirs)
